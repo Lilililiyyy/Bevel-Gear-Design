@@ -36,5 +36,55 @@ class DeclaredPointGapTests(unittest.TestCase):
         with self.assertRaises(ValueError):validate_original_native_geometry_gate(failed,declared_controls=dict(maximum_piece_penetration_m=1e-6))
         self.assertEqual(failed,unchanged)
 
+    @classmethod
+    def partial_result(cls):
+        result=cls.geometry_result(2e-7,.1e-6)
+        source=[[True,True,True,False]]
+        result['fields'][0]['valid_mask']=deepcopy(source)
+        result['geometry'].update(allow_partial_cells=True,patches=[
+            dict(tooth_offset=0,source_valid_mask=source,valid_mask=deepcopy(source),
+                native_partial_cell_mask=[[True,False,False,False]],partial_boundary_mask=[[True,True,False,False]])])
+        proof=result['geometry_check']
+        proof['initial_piece_vertex_check']['partial_cells']=1
+        proof['loaded_FE_phi_geometry_check'].update(partial_cells=1,lost_verified_physical_exterior_cells=0)
+        rows=proof['cell_checks'];complete=rows[0]
+        rows.extend((dict(complete,column=1,loaded_complete=False,loaded_verified_partial=True),dict(complete,column=2)))
+        proof['patch_checks']=[dict(tooth_offset=0,original_native_cells=3,loaded_complete_cells=2,loaded_partial_cells=1)]
+        return result
+
+    def test_bound_partials_can_change_category_under_finite_rotation(self):
+        result=self.partial_result();unchanged=deepcopy(result)
+        proof=validate_original_native_geometry_gate(result,declared_controls=dict(allow_partial_cells=True))
+        self.assertEqual(proof['checked_cells'],3)
+        self.assertEqual(proof['initial_verified_partial_cells'],1)
+        self.assertEqual(proof['loaded_verified_partial_cells'],1)
+        self.assertEqual(proof['lost_verified_physical_exterior_cells'],0)
+        self.assertFalse(proof['independent_finite_phi_recheck_performed'])
+        self.assertEqual(result,unchanged)
+
+    def test_rejects_unbound_or_contradictory_partial_coverage(self):
+        result=self.partial_result()
+        with self.assertRaisesRegex(ValueError,'已绑定声明'):
+            validate_original_native_geometry_gate(result)
+        for path,value,reason in (
+                (('geometry','allow_partial_cells'),False,'已绑定声明'),
+                (('geometry','patches',0,'partial_boundary_mask'),[[False,True,False,False]],'边界声明'),
+                (('geometry','patches',0,'partial_boundary_mask'),[[True,True,False,True]],'边界声明'),
+                (('geometry','patches',0,'partial_boundary_mask'),[[True,False,False,False]],'逐格门控'),
+                (('geometry','patches',0,'valid_mask'),[[True,True,False,False]],'原请求'),
+                (('geometry_check','cell_checks',1,'loaded_complete'),True,'逐格门控'),
+                (('geometry_check','cell_checks',1,'loaded_verified_partial'),False,'逐格门控'),
+                (('geometry_check','initial_piece_vertex_check','partial_cells'),0,'裁切格计数'),
+                (('geometry_check','loaded_FE_phi_geometry_check','partial_cells'),0,'裁切格计数'),
+                (('geometry_check','loaded_FE_phi_geometry_check','lost_verified_physical_exterior_cells'),1,'物理外域'),
+                (('geometry_check','patch_checks',0,'loaded_partial_cells'),0,'逐齿覆盖计数'),
+                (('geometry_check','cell_checks',1,'loaded_minimum_piece_vertex_gap_m'),-3e-7,'逐格门控'),
+                (('geometry_check','loaded_FE_phi_geometry_check','maximum_cell_mean_error_m'),2e-10,'平均间隙')):
+            with self.subTest(path=path),self.assertRaisesRegex(ValueError,reason):
+                invalid=deepcopy(result);parent=invalid
+                for key in path[:-1]:parent=parent[key]
+                parent[path[-1]]=value
+                validate_original_native_geometry_gate(invalid,declared_controls=dict(allow_partial_cells=True))
+
 
 if __name__=='__main__':unittest.main()

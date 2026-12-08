@@ -21,6 +21,34 @@ class NativeIdentityTests(unittest.TestCase):
         with self.assertRaises(ValueError):audit_native_partition_geometry(dict(geometry_source='FE_boundary',
             integration_method=NATIVE_INTEGRATION_METHOD),{})
 
+    @unittest.skipUnless(HAS_NUMERIC,'需NumPy与GEOS')
+    def test_certified_cut_segments_preserve_small_tolerance_and_merge_support(self):
+        from shapely import LineString
+        from shapely.strtree import STRtree
+        from bevel_gear.native_pressure_domain import _certified_cut_line_lengths
+
+        # 线段几何来自一处实际归档裁切格，证书容差为当格线的舍入尺度。
+        a=(0.0002965116279069599,4.36738522525196e-5)
+        b=(0.00022571116789685727,4.360120760607787e-5)
+        c=(0.00014659418478085145,4.35570576451608e-5)
+        d=(0.0001614590934236181,6.865441738611651e-5)
+        e=(0.0001652246359983952,7.499999999998327e-5)
+        tolerance=1.685473466221633e-17
+        cut=LineString([a,b,c,d,e])
+        pinion=STRtree([LineString([a,b]),LineString([b,c])])
+        wheel=STRtree([LineString([c,d]),LineString([d,e])])
+        missing,by_member=_certified_cut_line_lengths(cut,dict(pinion=pinion,wheel=wheel),tolerance)
+        self.assertLessEqual(missing,4*tolerance)
+        self.assertAlmostEqual(by_member['pinion'],LineString([a,b,c]).length,delta=4*tolerance)
+        self.assertAlmostEqual(by_member['wheel'],LineString([c,d,e]).length,delta=4*tolerance)
+
+        # 两端真实裁边并不能为中间未知空段出具证书，且重叠支持不能重复计长。
+        shifted=LineString([(c[0],c[1]+1e-9),(d[0],d[1]+1e-9)])
+        wrong_side=STRtree([shifted,LineString([d,e]),LineString([d,e])])
+        missing,by_member=_certified_cut_line_lengths(cut,dict(pinion=pinion,wheel=wrong_side),tolerance)
+        self.assertGreater(missing,2e-5)
+        self.assertAlmostEqual(by_member['wheel'],LineString([d,e]).length,delta=4*tolerance)
+
     def test_conflicting_or_unknown_branches_cannot_fall_back_to_NURBS(self):
         with self.assertRaises(ValueError):native_geometry_mode(dict(geometry_source='FE_boundary',geometry=dict(geometry_source='NURBS')))
         with self.assertRaises(NotImplementedError):native_geometry_mode(dict(geometry_source='unknown',geometry={}))

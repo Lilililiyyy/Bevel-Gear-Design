@@ -210,7 +210,7 @@ def _boundary_projection_for_audit(arrays, declarations, bodies, world_nodes, or
             raise ValueError('物理边界声明包含重复边或非真实工作面开边')
         if wanted:
             line_segments = (world_nodes[member][edges]-origin)@basis.T
-            member_boundaries[member] = shapely.union_all(shapely.linestrings(line_segments))
+            member_boundaries[member] = STRtree(shapely.linestrings(line_segments))
         unmarked = np.asarray(sorted(open_edges-wanted), dtype=int).reshape(-1, 2)
         unmarked_segments = (world_nodes[member][unmarked]-origin)@basis.T
         undeclared_boundaries[member] = STRtree(shapely.linestrings(unmarked_segments))
@@ -225,6 +225,80 @@ def _independent_member_coverage(domain, projection):
     polygons, index = projection
     candidates = index.query(domain, predicate='intersects')
     return shapely.union_all(shapely.intersection(polygons[candidates], domain))
+
+
+def _segment_tube_intervals(a, b, direction, start, end, tolerance):
+    """求目标线段落在有限已声明边距离带内的弧长区间。"""
+    def dot(x, y):
+        return x[0]*y[0]+x[1]*y[1]
+
+    def cross(x, y):
+        return x[0]*y[1]-x[1]*y[0]
+
+    def band(value, slope, low, high):
+        if slope == 0.:
+            return (-math.inf, math.inf) if low <= value <= high else (math.inf, -math.inf)
+        return sorted(((low-value)/slope, (high-value)/slope))
+
+    edge = (b[0]-a[0], b[1]-a[1])
+    length = math.hypot(*edge)
+    local = (start[0]-a[0], start[1]-a[1])
+    if length:
+        unit = (edge[0]/length, edge[1]/length)
+        lo, hi = band(dot(local, unit), dot(direction, unit), 0., length)
+        left, right = band(cross(unit, local), cross(unit, direction), -tolerance, tolerance)
+        yield max(lo, left, 0.), min(hi, right, end)
+    # 整个距离带是有限矩形带和两个端点圆盘的并集。
+    for point in (a, b):
+        delta = (point[0]-start[0], point[1]-start[1])
+        normal = abs(cross(direction, delta))
+        if normal <= tolerance:
+            half = math.sqrt((tolerance-normal)*(tolerance+normal))
+            centre = dot(direction, delta)
+            yield max(0., centre-half), min(end, centre+half)
+
+
+def _merged_interval_length(intervals):
+    """用互不重叠区间的长度复核边界连续覆盖。"""
+    total = 0.; right = 0.
+    for lo, hi in sorted(intervals):
+        if hi > max(lo, right):
+            total += hi-max(lo, right)
+            right = hi
+    return total
+
+
+def _certified_cut_line_lengths(interior_boundary, member_boundaries, tolerance):
+    """按已声明真实开边计算未支持长度及各侧支持长度，避免极薄 GEOS 缓冲退化。"""
+    from shapely import box
+    uncovered = []; member_lengths = {member: [] for member in member_boundaries}
+    def lines(geometry):
+        if geometry.geom_type in ('LineString', 'LinearRing'):
+            yield geometry
+        elif hasattr(geometry, 'geoms'):
+            for part in geometry.geoms:
+                yield from lines(part)
+
+    for line in lines(interior_boundary):
+        coordinates = list(line.coords)
+        for start, end in zip(coordinates, coordinates[1:]):
+            delta = (end[0]-start[0], end[1]-start[1])
+            length = math.hypot(*delta)
+            if length == 0.:
+                continue
+            direction = (delta[0]/length, delta[1]/length)
+            nearby = box(min(start[0], end[0])-tolerance, min(start[1], end[1])-tolerance,
+                         max(start[0], end[0])+tolerance, max(start[1], end[1])+tolerance)
+            supported = []
+            for member, tree in member_boundaries.items():
+                intervals = []
+                for edge in tree.geometries[tree.query(nearby)]:
+                    a, b = edge.coords
+                    intervals.extend(_segment_tube_intervals(a, b, direction, start, length, tolerance))
+                supported.extend(intervals)
+                member_lengths[member].append(_merged_interval_length(intervals))
+            uncovered.append(max(0., length-_merged_interval_length(supported)))
+    return math.fsum(uncovered), {member: math.fsum(lengths) for member, lengths in member_lengths.items()}
 
 
 def audit_native_partition_geometry(system, meshes, *, result=None, mapping_tolerance_m=2e-10,
@@ -479,10 +553,9 @@ def audit_native_partition_geometry(system, meshes, *, result=None, mapping_tole
                     for tree in undeclared_boundaries.values() for edge in
                     tree.geometries[tree.query(interior, predicate='intersects')]):
                 raise ValueError('裁切格内存在未声明的真实工作面开边')
-            interior_boundary = independently_covered.boundary.difference(cell.boundary.buffer(line_roundoff))
-            allowed_edges = unary_union(list(member_boundaries.values()))
-            if (interior_boundary.length <= line_roundoff or
-                    interior_boundary.difference(allowed_edges.buffer(line_roundoff)).length > 4*line_roundoff):
+            interior_boundary = independently_covered.boundary.intersection(interior)
+            unsupported_length, member_lengths = _certified_cut_line_lengths(interior_boundary, member_boundaries, line_roundoff)
+            if interior_boundary.length <= line_roundoff or unsupported_length > 4*line_roundoff:
                 raise ValueError('原生部分格内部裁切线缺少明确的真实物理边证据')
             reported_missing = geometry_from_geojson(coverage['missing_geometry_geojson'])
             support_error = max(float(independently_covered.symmetric_difference(union).area),
@@ -493,8 +566,7 @@ def audit_native_partition_geometry(system, meshes, *, result=None, mapping_tole
                 abs(float(uncovered.area)-_finite_scalar(coverage['missing_area_plane_m2'], '剩余格面积')),
                 float(uncovered.symmetric_difference(reported_missing).area))
             discrepancy = max(support_error/area, nominal_error/nominal_area)
-            approved_members = [member for member, edge in member_boundaries.items()
-                if interior_boundary.intersection(edge.buffer(line_roundoff)).length > 4*line_roundoff]
+            approved_members = [member for member, length in member_lengths.items() if length > 4*line_roundoff]
             accepted_partials[key] = approved_members
         else:
             discrepancy = max(float(cell.difference(union).area),float(union.difference(cell).area),
