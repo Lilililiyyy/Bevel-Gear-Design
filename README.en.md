@@ -140,7 +140,7 @@ Checks cover numerical geometry/strength comparisons, contact constraints, force
 ## Current release and roadmap
 
 - **0.10.0**: Straight/spiral geometry and standard strength, actual surfaces and CAD, TCA, spiral full-gear FE and local semi-analytical contact, and reproducible bilingual example figures.
-- **In development**: The [explicit boundary-cell contact API](docs/native_partial_cells.md) includes a small two-body FE verification case. The next steps are integration with the full-gear spiral case, pressure-grid and phase refinement, and an unloaded reference on the same FE mesh.
+- **In development**: [CAD/FE boundary preflight](docs/native_fe_case.md#复用-cad-与网格进行边界预检) and [clipped-cell contact](docs/native_partial_cells.md) are available. The next steps are validation on the full-gear spiral case, pressure-grid and phase refinement, and an unloaded reference on the same FE mesh.
 - **Later extensions**: Cutter-generated straight-gear roots and complete-flank contact workflows, broader installation-error and ease-off analysis, support flexibility and pressure experiments. These are planned features.
 
 ## Documentation and layout

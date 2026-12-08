@@ -22,6 +22,22 @@ python examples/run_native_fe_case.py --through templates --output output/fe_geo
 
 `--mesh-dir`可复用此前生成的两份网格 JSON。程序核对制造参数、齿坯、CAD 字节和局部加密区域的一致性；复用网格仍需与本次案例保持一致。
 
+## 复用 CAD 与网格进行边界预检
+
+已有模型和网格时，可直接核查一个指定相位。`--cad-archive-dir` 指向此前案例的 `cad/`，其中应保存 `model_archives.json`、双轮描述及相应 BRep。`--mesh-dir` 指向同一次案例的 `meshes/`。相位索引从 0 开始。
+
+```bash
+python examples/run_native_fe_case.py examples/spiral_17_47_relieved_native_fe_cycle9_case.json --through boundary-preflight --phase-index 4 --cad-archive-dir output/fe_geometry/cad --mesh-dir output/fe_geometry/meshes --output output/boundary_phase4
+```
+
+本阶段读取原 BRep 和已有 FE 网格，进行实际 CAD 查询、工作面边界绑定和投影交片分类。只执行几何预检，无需稀疏求解器。输出 `physical_boundary_edges.json` 保存每段 CAD 裁边与 FE 全局节点边的匹配依据。`preflight/<压力格名称>/phase_*.json` 保存原请求、完整格、已核实裁切格、物理外部、未决格和未检查格的分类。`boundary_preflight_summary.json` 绑定 CAD、网格和逐相报告的 SHA256。
+
+CAD 格心和四角只用于筛选裁切候选。即使五个探针均位于面外，也只记作探针级证据。外邻格仍以实际 FE 投影和相邻的已核实裁边判定。自动扫描范围是原请求、明确裁切候选及其直接邻格，报告另列非必查的未知格和未检查格。
+
+只有通过预检的相位才在 `boundary_templates/` 生成接触模板。若相位存在影响求解的未决格，退出码为 1，可读取报告追查缺失和边界归属。几何预检仍会读取整个现有 FE 网格，内存随原网格大小和所选工作面而变化。建议从单相位开始。
+
+已有档案的实际求解可在 `--through solve` 命令加 `--auto-physical-boundaries`、`--cad-archive-dir` 和 `--mesh-dir`。程序会先执行相同预检，再将通过的模板交给[部分面元求解](native_partial_cells.md)。
+
 ## 计算承载接触
 
 大型算例提供可选 oneMKL PARDISO_64 求解器，当前验证运行库版本为 2025.2。程序使用调用者指定的数值库路径和缓存目录。项目只分发 Python 源码。

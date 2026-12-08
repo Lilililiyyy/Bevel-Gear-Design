@@ -19,7 +19,7 @@ jobs:
         with:
           python-version: "3.10"
       - name: 安装案例依赖
-        run: python -m pip install ".[plots]" "scipy>=1.10,<2"
+        run: python -m pip install ".[plots,cad]"
       - name: 复算当前案例
         run: |
           python -B examples/run_examples.py --output output/ci_examples
