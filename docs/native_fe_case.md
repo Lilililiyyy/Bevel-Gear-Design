@@ -18,7 +18,7 @@ python examples/run_native_fe_case.py --through plan --output output/fe_plan
 python examples/run_native_fe_case.py --through templates --output output/fe_geometry
 ```
 
-`--through`依次支持`plan`、`cad`、`mesh`、`templates`和`solve`。`templates`阶段输出真实几何与完整面元覆盖情况；承载压力由`solve`阶段计算。
+`--through` 支持 `plan`、`cad`、`mesh`、`templates`、`boundary-preflight` 和 `solve`。`templates` 阶段输出真实几何与完整面元覆盖情况，承载压力由 `solve` 阶段计算。
 
 `--mesh-dir`可复用此前生成的两份网格 JSON。程序核对制造参数、齿坯、CAD 字节和局部加密区域的一致性；复用网格仍需与本次案例保持一致。
 
@@ -34,9 +34,30 @@ python examples/run_native_fe_case.py examples/spiral_17_47_relieved_native_fe_c
 
 CAD 格心和四角只用于筛选裁切候选。即使五个探针均位于面外，也只记作探针级证据。外邻格仍以实际 FE 投影和相邻的已核实裁边判定。自动扫描范围是原请求、明确裁切候选及其直接邻格，报告另列非必查的未知格和未检查格。
 
-只有通过预检的相位才在 `boundary_templates/` 生成接触模板。若相位存在影响求解的未决格，退出码为 1，可读取报告追查缺失和边界归属。几何预检仍会读取整个现有 FE 网格，内存随原网格大小和所选工作面而变化。建议从单相位开始。
+CAD 裁边的整段误差上界过宽时，程序按参数划分小段，用正权样条的控制点凸包重新约束到原 FE 有限弦段的距离。分段上界仍须通过原公差，边匹配仍须满足唯一性及 CAD 参数区间互斥。
+
+若报告显示实际弦差超限，可为 `boundary-preflight` 逐条指定需加密的边。以下四个参数为轮成员、物理齿偏移和原整轮网格的两个全局节点号。示例节点号用于展示命令格式，运行时请从本次报告选取实际边。
+
+```bash
+python examples/run_native_fe_case.py examples/spiral_17_47_relieved_native_fe_cycle9_case.json --through boundary-preflight --phase-index 4 --cad-archive-dir output/fe_geometry/cad --mesh-dir output/fe_geometry/meshes --bisect-cad-edge pinion -1 11 612 --output output/boundary_refined_phase4
+```
+
+可重复提供 `--bisect-cad-edge`。程序在对应的真实 CAD 裁边上取该边参数区间的中点，协调拆分共用该 FE 边的四面体和外边界三角形，并将结果写入 `<输出目录>/refined_meshes/`。预检使用加密后的网格复核裁边与投影。后续求解可在独立输出目录中以 `--mesh-dir` 指向 `refined_meshes/`。
+
+只有通过严格预检的相位才在 `boundary_templates/` 生成接触模板。若相位仍有影响求解的未决格，退出码为 1，未决格保留在报告中。几何预检会读取整个现有 FE 网格，内存随原网格大小和所选工作面而变化。建议从单相位开始。
 
 已有档案的实际求解可在 `--through solve` 命令加 `--auto-physical-boundaries`、`--cad-archive-dir` 和 `--mesh-dir`。程序会先执行相同预检，再将通过的模板交给[部分面元求解](native_partial_cells.md)。
+
+### 17/47 弧齿副的两相位验证
+
+对相同的 593.023 μm × 50 μm 压力网格依次验证角度 0°、+2.647°，即九相位案例的索引 4、5。使用原 0.8 μm 端点容差和 2 μm 弦差容差，按实际 CAD 参数区间对小轮的 8 条超差开边各二分一次，新增 8 个节点和 12 个四面体。重新从整轮四面体核实小轮的单邻接边界，并在认证后的网格上检查投影和交片。
+
+| 小轮转角 | 原完整请求格通过 | 新增裁切格通过 | 必查未决格 | 求解模板 |
+| ---: | ---: | ---: | ---: | --- |
+| 0° | 6,678 / 6,678 | 473 / 473 | 0 | 已生成 |
+| +2.647° | 6,820 / 6,820 | 429 / 429 | 0 | 已生成 |
+
+表中结果对应初始位姿的几何预检。小型 TET4 试件另验证了裁切格的真实受载解。整轮案例在局部加密后的载荷、传动误差与刚度仍待复算。不同网格生成条件下的节点号可能变化，选边应以各自预检收据为准。
 
 ## 计算承载接触
 

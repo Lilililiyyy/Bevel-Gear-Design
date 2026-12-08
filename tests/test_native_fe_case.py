@@ -1,6 +1,6 @@
 """真实小TET多相／三格、正式档案、partial前拒和接触内存策略控制。"""
 from copy import deepcopy
-from dataclasses import asdict,dataclass,fields
+from dataclasses import asdict,dataclass,fields,replace
 import gzip
 import importlib.util
 import json
@@ -224,6 +224,82 @@ class NativeCaseRealTests(unittest.TestCase):
                 if m=='pinion':document['tetrahedra'][0][0]=value
                 write_json(directory/(m+'_mesh.json'),document)
             with self.assertRaisesRegex(ValueError,'不能截断'):runner._load_meshes(directory,models,regions,cad)
+
+    def test_edge_bisection_rejects_unproven_chord_failure_before_cad_query(self):
+        tolerance = 2e-6
+        for lower_bound in (None, tolerance):
+            with self.subTest(lower_bound=lower_bound):
+                rejected = {'cad_to_fe_distance_upper_bound_m': 4e-6}
+                if lower_bound is not None:
+                    rejected['cad_to_fe_sampled_lower_bound_m'] = lower_bound
+                evidence = dict(global_node_ids=[11, 612], closest_rejected_chord=rejected)
+                proof = {-1: {'pinion': dict(chord_tolerance_m=tolerance, edge_evidence=[evidence])}}
+                with patch('bevel_gear.native_boundary_geometry.midpoint_native_cad_trim_m') as midpoint:
+                    with self.assertRaisesRegex(ValueError, '实际弦差超限证据'):
+                        runner._refine_certified_chord_failures(
+                            {'pinion': object()}, {}, proof, [('pinion', -1, 11, 612)], 6e-6)
+                midpoint.assert_not_called()
+
+    def test_boundary_cli_reuses_refined_mesh_json_and_rechecks_strict_gate(self):
+        from bevel_gear.native_case_geometry import file_sha256
+
+        source = self.root/'meshes'
+        prepared, _, _, models, regions, cad, originals = self._serialized_real_TET_loader_fixture(source)
+        original_meshes = {m: body.mesh for m, body in prepared.systems.items()}
+        nodes = original_meshes['pinion'].nodes_m.copy()
+        nodes[0, 0] += 1e-6
+        refined = dict(original_meshes, pinion=replace(original_meshes['pinion'], nodes_m=nodes,
+            metadata=deepcopy(original_meshes['pinion'].metadata)))
+        requests = [('pinion', -1, 11, 612), ('pinion', 0, 3, 8)]
+        receipts = dict(pinion=[dict(original_edge=[a, b]) for _, _, a, b in requests], wheel=[])
+        first_compact, refined_compact = object(), object()
+        first_proof, refined_proof = object(), object()
+        archive = dict(actual_cad_sha256=cad, cad_files={m: m+'.brep' for m in models},
+            generated_model_archives={m: dict(descriptor_sha256='b'*64) for m in models})
+        output = self.root/'preflight'
+        with (
+            patch.object(runner, '_read_bound_models', return_value=(models, archive)),
+            patch('bevel_gear.native_case_geometry.load_case_refinement_regions',
+                return_value=(regions, None, None, dict(policy='require_local_sources'))),
+            patch('bevel_gear.generated_halfspace.prepare_generated_halfspace'),
+            patch('bevel_gear.native_case_geometry.build_geometry_templates', return_value=dict(entries=[{}])),
+            patch('bevel_gear.native_fe_preparation.extract_native_flank_compacts',
+                side_effect=[(first_compact, {}), (refined_compact, {})]) as extract,
+            patch.object(runner, '_certify_case_flank_edges', side_effect=[first_proof, refined_proof]) as certify,
+            patch.object(runner, '_refine_certified_chord_failures', return_value=(refined, receipts)) as bisect,
+            patch.object(runner, '_preflight_case_entries', return_value=[]) as preflight,
+            patch('bevel_gear.generated_ltca.prepare_generated_ltca') as solve,
+        ):
+            status = runner.main([
+                '--through', 'boundary-preflight', '--phase-index', '0', '--mesh-dir', str(source),
+                '--cad-archive-dir', str(self.root/'cad'), '--output', str(output),
+                '--bisect-cad-edge', 'pinion', '-1', '11', '612',
+                '--bisect-cad-edge', 'pinion', '0', '3', '8',
+            ])
+        self.assertEqual(status, 1)
+        solve.assert_not_called()
+        self.assertEqual(extract.call_count, 2)
+        self.assertEqual([call.args[1] for call in certify.call_args_list], [first_compact, refined_compact])
+        self.assertEqual(bisect.call_args.args[2:], (first_proof, requests, 6e-6))
+        self.assertIs(preflight.call_args.args[2], refined_compact)
+        self.assertIs(preflight.call_args.kwargs['boundary_proof'], refined_proof)
+
+        mesh_dir = output/'refined_meshes'
+        restored = runner._load_meshes(mesh_dir, models, regions, cad)
+        np.testing.assert_array_equal(restored['pinion'].nodes_m, nodes)
+        np.testing.assert_array_equal(restored['pinion'].tetrahedra, refined['pinion'].tetrahedra)
+        self.assertEqual((mesh_dir/'wheel_mesh.json').read_bytes(), originals['wheel'])
+        for m, raw in originals.items():
+            self.assertEqual((source/(m+'_mesh.json')).read_bytes(), raw)
+
+        receipt_file = output/'edge_refinement_receipt.json'
+        receipt = json.loads(receipt_file.read_text(encoding='utf8'))
+        self.assertEqual(receipt['edges'], receipts)
+        self.assertEqual(receipt['source_mesh_sha256']['pinion'], file_sha256(source/'pinion_mesh.json'))
+        binding = preflight.call_args.kwargs['cad_and_mesh_binding']
+        self.assertEqual(binding['edge_refinement_receipt_sha256'], file_sha256(receipt_file))
+        self.assertEqual(restored['pinion'].metadata['native_edge_refinement_receipt_sha256'], file_sha256(receipt_file))
+        self.assertEqual(binding['actual_mesh_sha256']['pinion'], file_sha256(mesh_dir/'pinion_mesh.json'))
 
 
 if __name__=='__main__':unittest.main()

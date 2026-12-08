@@ -2,6 +2,8 @@
 from __future__ import annotations
 
 import math
+from collections.abc import Mapping
+from numbers import Integral, Real
 
 
 def _cad_trim_edges(cad_faces):
@@ -94,32 +96,86 @@ def _project_to_trim(curve, first, last, point, tolerance):
     return (float(parameter), float(distance)), None
 
 
-def _chord_bounds(curve, parameters, start, end, endpoint_errors):
-    """返回双向距离的正权控制极点上界，全部为 mm。
-
-    正权有理样条落在控制极点凸包内。到有限弦段的距离是凸函数，极点
-    最大距离给出曲线到弦段的上界。曲线在弦轴上的投影是连续函数，
-    覆盖其两个投影端点之间的轴向区间；两侧的弦尾用各自端点误差界定。
-    """
+def _trim_control_poles(curve, lo, hi):
+    """取实际参数段的精确样条控制极点，保留正权凸包前提。"""
     from OCP.Geom import Geom_TrimmedCurve
     from OCP.GeomConvert import GeomConvert
     import numpy as np
 
-    lo, hi = sorted(parameters)
-    if lo >= hi:
-        return None, '两端未在同一有限 CAD 裁边上形成正参数区间'
     try:
         trimmed = Geom_TrimmedCurve(curve, lo, hi, True, False)
         spline = GeomConvert.CurveToBSplineCurve_s(trimmed)
         indices = range(1, spline.NbPoles()+1)
         weights = np.asarray([spline.Weight(i) for i in indices])
         poles = np.asarray([spline.Pole(i).Coord() for i in indices])
-        projected_ends = np.asarray([curve.Value(u).Coord() for u in parameters])
     except (RuntimeError, TypeError, ValueError):
         return None, '有限 CAD 裁边区间不能转成精确样条'
     if (not len(poles) or not np.isfinite(poles).all() or not np.isfinite(weights).all()
-            or np.any(weights <= 0.) or not np.isfinite(projected_ends).all()):
+            or np.any(weights <= 0.)):
         return None, '裁边控制极点或权重无法给出凸包距离上界'
+    return poles, None
+
+
+def _distance_to_chord(points, start, axis, length):
+    """三维点到同一条有限整 FE 弦段的距离，单位 mm。"""
+    import numpy as np
+
+    displacement = points-start
+    t = np.clip(displacement@axis,0.,length)
+    return np.linalg.norm(displacement-t[:,None]*axis,axis=1)
+
+
+def _tighten_chord_distance(curve, lo, hi, start, axis, length, endpoint_errors,
+        roundoff, tolerance, initial_bounds):
+    """整段上界超限后的保守判定，只以子段凸包上界接受。"""
+    import numpy as np
+
+    breaks = np.linspace(lo,hi,9)
+    # 中点和分段端点只用于获得实取曲线点的距离下界，不能用来验收。
+    sample_parameters = np.sort(np.r_[breaks,breaks[:-1]+.5*np.diff(breaks)])
+    try:
+        samples = np.asarray([curve.Value(float(u)).Coord() for u in sample_parameters])
+    except (RuntimeError, TypeError, ValueError):
+        return initial_bounds, dict(subinterval_count=1)
+    if not np.isfinite(samples).all():
+        return initial_bounds, dict(subinterval_count=1)
+    lower = max(0.,float(_distance_to_chord(samples,start,axis,length).max())-roundoff)
+    evidence = dict(subinterval_count=1,sampled_lower_mm=lower)
+    if lower > tolerance or min(np.diff(breaks))<=0.:
+        return initial_bounds,evidence
+    maximum = 0.
+    for left,right in zip(breaks[:-1],breaks[1:]):
+        poles,error = _trim_control_poles(curve,float(left),float(right))
+        if error:
+            return initial_bounds,evidence
+        maximum = max(maximum,float(_distance_to_chord(poles,start,axis,length).max()))
+    forward = maximum+roundoff
+    reverse = max(forward,*endpoint_errors)+roundoff
+    evidence.update(subinterval_count=len(breaks)-1,initial_bounds_mm=initial_bounds)
+    return (min(initial_bounds[0],forward),min(initial_bounds[1],reverse)),evidence
+
+
+def _chord_bounds(curve, parameters, start, end, endpoint_errors, tolerance):
+    """返回双向距离的正权控制极点上界，全部为 mm。
+
+    正权有理样条落在控制极点凸包内。到有限弦段的距离是凸函数，极点
+    最大距离给出曲线到弦段的上界。曲线在弦轴上的投影是连续函数，
+    覆盖其两个投影端点之间的轴向区间；两侧的弦尾用各自端点误差界定。
+    """
+    import numpy as np
+
+    lo, hi = sorted(parameters)
+    if lo >= hi:
+        return None, '两端未在同一有限 CAD 裁边上形成正参数区间'
+    poles,error = _trim_control_poles(curve,lo,hi)
+    if error:
+        return None,error
+    try:
+        projected_ends = np.asarray([curve.Value(u).Coord() for u in parameters])
+    except (RuntimeError, TypeError, ValueError):
+        return None,'有限 CAD 裁边端点计算失败'
+    if not np.isfinite(projected_ends).all():
+        return None,'有限 CAD 裁边端点坐标非有限'
     chord = end-start
     length = float(np.linalg.norm(chord))
     axis = chord/length
@@ -137,7 +193,12 @@ def _chord_bounds(curve, parameters, start, end, endpoint_errors):
     closest = start+np.clip(axial_poles,0.,length)[:,None]*axis
     forward = float(np.linalg.norm(poles-closest, axis=1).max())+roundoff
     reverse = max(forward, *endpoint_errors)+roundoff
-    return (forward, reverse), None
+    bounds = (forward,reverse)
+    evidence = dict(subinterval_count=1)
+    if max(bounds)>tolerance:
+        bounds,evidence = _tighten_chord_distance(curve,lo,hi,start,axis,length,endpoint_errors,
+            roundoff,tolerance,bounds)
+    return (bounds,evidence), None
 
 
 def _reject_overlapping_assignments(evidence):
@@ -221,14 +282,22 @@ def certify_native_flank_open_edges(compact, cad_faces, *, node_tolerance_m=8e-7
                 failures.extend(item[1] for item in projected if item[1] is not None)
                 continue
             parameters, distances = zip(*(item[0] for item in projected))
-            bounds_3d, error = _chord_bounds(curve,parameters,start,end,distances)
+            chord, error = _chord_bounds(curve,parameters,start,end,distances,chord_tolerance)
             if error:
                 failures.append(error)
                 continue
+            bounds_3d,bound_evidence = chord
             candidate = dict(cad_trim_edge_index=index, cad_parameter_interval=list(parameters),
                 cad_endpoint_distances_m=[value*.001 for value in distances],
                 cad_to_fe_distance_upper_bound_m=bounds_3d[0]*.001,
-                fe_to_cad_distance_upper_bound_m=bounds_3d[1]*.001)
+                fe_to_cad_distance_upper_bound_m=bounds_3d[1]*.001,
+                cad_chord_bound_subinterval_count=bound_evidence['subinterval_count'])
+            if 'initial_bounds_mm' in bound_evidence:
+                first_forward,first_reverse = bound_evidence['initial_bounds_mm']
+                candidate.update(initial_cad_to_fe_distance_upper_bound_m=first_forward*.001,
+                    initial_fe_to_cad_distance_upper_bound_m=first_reverse*.001)
+            if 'sampled_lower_mm' in bound_evidence:
+                candidate['cad_to_fe_sampled_lower_bound_m'] = bound_evidence['sampled_lower_mm']*.001
             if max(bounds_3d)>chord_tolerance:
                 failures.append('双向弦段距离上界超出公差')
                 chord_rejections.append(candidate)
@@ -243,6 +312,7 @@ def certify_native_flank_open_edges(compact, cad_faces, *, node_tolerance_m=8e-7
                 matching_cad_trim_edge_indices=[row['cad_trim_edge_index'] for row in candidates],
                 failed_checks=sorted(set(failures)))
             if chord_rejections:
+                item['rejected_chord_candidate_count']=len(chord_rejections)
                 item['closest_rejected_chord']=min(chord_rejections,key=lambda row:row['fe_to_cad_distance_upper_bound_m'])
             evidence.append(item)
         if progress is not None and (i+1)%128==0:
@@ -256,5 +326,48 @@ def certify_native_flank_open_edges(compact, cad_faces, *, node_tolerance_m=8e-7
         fe_open_edge_count=len(open_edges),matched_open_edge_count=len(matched),unresolved_open_edge_count=len(unresolved),
         all_fe_open_edges_bound=bool(len(open_edges) and not unresolved),
         node_tolerance_m=float(node_tolerance_m),chord_tolerance_m=float(chord_tolerance_m),
-        distance_bound_method='正权CAD样条控制极点到有限FE弦段的凸包上界及反向连续投影上界',
+        distance_bound_method='正权CAD样条凸包及反向连续投影所给双向上界，必要时按实际参数分段收紧',
         stiffness_assembled=False,pressure_solved=False)
+
+
+def midpoint_native_cad_trim_m(cad_faces, edge_evidence):
+    """在唯一超限候选的实际 CAD 参数区间中点求值，返回三维米坐标。
+
+    必须传入与证据关联的同一组 CAD 面及顺序。该点位于 CAD 裁边，参数
+    中点与弧长中点在一般曲线上有别。调用方负责网格拓扑和使用前的复核。
+    """
+    if not isinstance(edge_evidence,Mapping) or edge_evidence.get('status')!='unresolved':
+        raise ValueError('裁边中点须来自一条未决 FE 开边的查证记录')
+    count = edge_evidence.get('rejected_chord_candidate_count')
+    if (isinstance(count,bool) or not isinstance(count,Integral) or count!=1 or
+            edge_evidence.get('matching_cad_trim_edge_indices')!=[]):
+        raise ValueError('裁边中点须绑定唯一拒绝弦差候选，且无已通过候选')
+    candidate = edge_evidence.get('closest_rejected_chord')
+    if not isinstance(candidate,Mapping):
+        raise ValueError('裁边中点缺少已记录的拒绝候选')
+    index = candidate.get('cad_trim_edge_index')
+    interval = candidate.get('cad_parameter_interval')
+    lower = candidate.get('cad_to_fe_sampled_lower_bound_m')
+    if isinstance(index,bool) or not isinstance(index,Integral) or index<1:
+        raise ValueError('候选 CAD 裁边索引须为正整数')
+    if isinstance(lower,bool) or not isinstance(lower,Real) or not math.isfinite(lower) or lower<=0.:
+        raise ValueError('候选须有正的有限弦差采样下界')
+    if (not isinstance(interval,(list,tuple)) or len(interval)!=2 or
+            any(isinstance(u,bool) or not isinstance(u,Real) or not math.isfinite(u) for u in interval)):
+        raise ValueError('候选 CAD 裁边须有两个有限的区间端参数')
+    lo,hi = sorted(map(float,interval))
+    trims,_ = _cad_trim_edges(cad_faces)
+    for current,curve,first,last,_ in trims:
+        if current!=index:
+            continue
+        mid = lo*.5+hi*.5
+        if not first<=lo<mid<hi<=last:
+            raise ValueError('候选区间须严格包含可用中点，且位于有限 CAD 裁边参数域内')
+        try:
+            point = [float(x)*.001 for x in curve.Value(mid).Coord()]
+        except (RuntimeError,TypeError,ValueError) as exc:
+            raise ValueError('无法求取实际 CAD 裁边中点') from exc
+        if len(point)!=3 or not all(map(math.isfinite,point)):
+            raise ValueError('CAD 裁边中点须为有限三维米坐标')
+        return point
+    raise ValueError('实际 CAD 工作面无所声明的有限裁边')

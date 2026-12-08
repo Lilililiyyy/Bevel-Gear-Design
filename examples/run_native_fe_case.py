@@ -82,6 +82,52 @@ def _certify_case_flank_edges(models, compact, tooth_offsets):
     return by_offset
 
 
+def _refine_certified_chord_failures(meshes, models, proof, requests, maximum_offset_m):
+    """只针对已证明弦差超限且有唯一 CAD 裁边候选的原全局节点边做相容二分。"""
+    from bevel_gear.generated_halfspace import _faces
+    from bevel_gear.native_boundary_geometry import midpoint_native_cad_trim_m
+    from bevel_gear.native_edge_refinement import bisect_native_boundary_edge
+
+    refined = dict(meshes)
+    receipts = {member: [] for member in meshes}
+    seen = set()
+    for member, k, first, second in requests:
+        edge = tuple(sorted((first, second)))
+        identity = (member, edge)
+        if k not in proof or identity in seen:
+            raise ValueError('二分须引用当前实际物理齿的原全局开边，每条仅指定一次')
+        seen.add(identity)
+        evidence = proof[k][member]
+        candidate = next((row for row in evidence['edge_evidence'] if tuple(row['global_node_ids']) == edge), None)
+        if (candidate is None or candidate.get('closest_rejected_chord', {}).get(
+                'cad_to_fe_sampled_lower_bound_m', 0.) <= evidence['chord_tolerance_m']):
+            raise ValueError('二分仅接受已有实际弦差超限证据的原开边')
+        model = models[member]
+        ids = model.slot_face_groups[evidence['physical_tooth_index']][evidence['working_side']]
+        point = midpoint_native_cad_trim_m(_faces(model.shape, ids), candidate)
+        refined[member], receipt = bisect_native_boundary_edge(
+            refined[member], edge, point, maximum_offset_m=maximum_offset_m)
+        receipts[member].append(dict(receipt, tooth_offset=k, cad_evidence=candidate))
+    return refined, receipts
+
+
+def _write_refined_mesh(path, mesh):
+    """逐块写入普通网格 JSON，避免所有数值数组同时转为 Python 列表。"""
+    with path.open('x', encoding='utf8') as stream:
+        stream.write('{"metadata":')
+        json.dump(mesh.metadata, stream, ensure_ascii=False, allow_nan=False, separators=(',', ':'))
+        for name in ('nodes_m', 'tetrahedra', 'boundary_triangles', 'boundary_tags'):
+            stream.write(f',"{name}":[')
+            values = getattr(mesh, name)
+            for start in range(0, len(values), 65536):
+                if start:
+                    stream.write(',')
+                block = json.dumps(values[start:start + 65536].tolist(), allow_nan=False, separators=(',', ':'))
+                stream.write(block[1:-1])
+            stream.write(']')
+        stream.write('}\n')
+
+
 def _preflight_case_entries(manifest,output,compact,*,boundary_proof=None,cad_and_mesh_binding=None):
     """保存每相几何证据。自动分支仅将通过几何预检的模板提交后续求解。"""
     from bevel_gear.native_case_geometry import read_json,write_json,file_sha256
@@ -387,6 +433,11 @@ def main(argv=None):
     parser.add_argument('--mesh-dir',type=Path);parser.add_argument('--phase-index',type=int,action='append');parser.add_argument('--include-body-fields',action='store_true')
     parser.add_argument('--cad-archive-dir',type=Path,help='已有两轮BRep和制造模型档案的目录')
     parser.add_argument('--auto-physical-boundaries',action='store_true',help='求解前由CAD与原FE网格核实实际工作面边界')
+    parser.add_argument('--bisect-cad-edge', action='append', nargs=4, default=[],
+        metavar=('轮成员','物理齿偏移','原节点号1','原节点号2'),
+        help='在几何预检时相容二分已证实弦差超限的原 FE 开边，可重复指定')
+    parser.add_argument('--edge-bisection-max-offset-m', type=float, default=6e-6,
+        help='二分新 CAD 节点到原弦段的最大允许距离，单位 m')
     parser.add_argument('--sparse-solver',choices=('scipy','pardiso64-ooc'),default='pardiso64-ooc')
     parser.add_argument('--mkl-runtime',type=Path);parser.add_argument('--factor-threads',type=int,default=4)
     parser.add_argument('--ooc-cache-root',type=Path);parser.add_argument('--pinion-ooc-core-mib',type=int);parser.add_argument('--wheel-ooc-core-mib',type=int)
@@ -396,6 +447,14 @@ def main(argv=None):
     if auto_boundary and (args.through not in ('boundary-preflight','templates','solve') or
             args.mesh_dir is None or args.cad_archive_dir is None):
         parser.error('自动边界预检须指定现有 --cad-archive-dir 与 --mesh-dir，并选择 boundary-preflight、templates 或 solve')
+    requests = []
+    for member, k, first, second in args.bisect_cad_edge:
+        if args.through != 'boundary-preflight' or member not in ('pinion','wheel'):
+            parser.error('CAD 开边二分仅用于 boundary-preflight，轮成员须为 pinion 或 wheel')
+        try:
+            requests.append((member,int(k),int(first),int(second)))
+        except ValueError:
+            parser.error('物理齿偏移及原全局节点号须为整数')
     from bevel_gear.native_case_geometry import load_case,case_plan,read_json,write_json,file_sha256,build_case_models,generate_case_meshes,build_geometry_templates,load_case_refinement_regions
     from run_distributed_fe_contact import _load_regions_file,_ooc64_options,_ooc64_factory,_save_ooc64_runtime
     loaded=load_case(args.case,phase_indices=args.phase_index);case=loaded['case'];base=loaded['base_case']
@@ -435,8 +494,34 @@ def main(argv=None):
     binding=boundary_proof=None
     if auto_boundary:
         boundary_proof=_certify_case_flank_edges(models,compact,loaded['tooth_offsets'])
+        if requests:
+            source_mesh_sha={m:file_sha256(Path(mesh_dir)/(m+'_mesh.json')) for m in meshes}
+            meshes,receipts=_refine_certified_chord_failures(
+                meshes,models,boundary_proof,requests,args.edge_bisection_max_offset_m)
+            geometry_prepared.systems={m:SimpleNamespace(mesh=mesh) for m,mesh in meshes.items()}
+            compact,refined_audit=extract_native_flank_compacts(geometry_prepared,loaded['tooth_offsets'])
+            write_json(output/'refined_compact_geometry_checks.json',refined_audit)
+            boundary_proof=_certify_case_flank_edges(models,compact,loaded['tooth_offsets'])
+            receipt_path=output/'edge_refinement_receipt.json'
+            write_json(receipt_path,dict(source_CAD_sha256=cad_sha,source_mesh_sha256=source_mesh_sha,edges=receipts))
+            refined_dir=output/'refined_meshes'
+            refined_dir.mkdir()
+            for m,mesh in meshes.items():
+                target=refined_dir/(m+'_mesh.json')
+                if receipts[m]:
+                    mesh.metadata.update(native_edge_refinement_source_sha256=source_mesh_sha[m],
+                        native_edge_refinement_receipt_sha256=file_sha256(receipt_path))
+                    _write_refined_mesh(target,mesh)
+                else:
+                    source=Path(mesh_dir)/(m+'_mesh.json')
+                    try:os.link(source,target)
+                    except OSError:shutil.copyfile(source,target)
+                    if file_sha256(target)!=source_mesh_sha[m]:raise ValueError('复用未改轮网格的身份改变')
+            mesh_dir=refined_dir
         binding=dict(actual_cad_sha256=cad_sha,actual_mesh_sha256={m:file_sha256(Path(mesh_dir)/(m+'_mesh.json')) for m in meshes},
             model_descriptor_sha256={m:a['descriptor_sha256'] for m,a in model_archives.items()},case_sha256=loaded['case_sha256'])
+        if requests:
+            binding['edge_refinement_receipt_sha256']=file_sha256(receipt_path)
     entries=_preflight_case_entries(manifest,output,compact,boundary_proof=boundary_proof,cad_and_mesh_binding=binding)
     if auto_boundary and len(entries)!=len(manifest['entries']):return 1
     if args.through=='boundary-preflight':return 0

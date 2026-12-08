@@ -79,13 +79,46 @@ class NativeBoundaryGeometryTests(unittest.TestCase):
         nodes = [centre,first,last]
         strict = self._certify(nodes,[(0,1,2)],[face])
         self.assertEqual(strict['unresolved_open_edges'], [[22,24]])
-        self.assertIn('双向弦段距离上界超出公差',strict['edge_evidence'][-1]['failed_checks'])
-        self.assertGreater(strict['edge_evidence'][-1]['closest_rejected_chord']['fe_to_cad_distance_upper_bound_m'],2e-6)
+        arc_evidence = strict['edge_evidence'][-1]
+        self.assertEqual(arc_evidence['rejected_chord_candidate_count'],1)
+        self.assertIn('双向弦段距离上界超出公差',arc_evidence['failed_checks'])
+        rejected = arc_evidence['closest_rejected_chord']
+        self.assertGreater(rejected['cad_to_fe_sampled_lower_bound_m'],2e-6)
+        self.assertGreater(rejected['fe_to_cad_distance_upper_bound_m'],2e-6)
+        self.assertEqual(rejected['cad_chord_bound_subinterval_count'],1)
         broad = self._certify(nodes,[(0,1,2)],[face],chord_tolerance_m=.002)
         self.assertEqual(broad['matched_open_edge_count'],3)
         exact_sagitta = .001*radius*(1.-math.cos(angle/2))
         self.assertGreaterEqual(broad['edge_evidence'][-1]['cad_to_fe_distance_upper_bound_m'],exact_sagitta)
         self.assertGreaterEqual(broad['edge_evidence'][-1]['fe_to_cad_distance_upper_bound_m'],exact_sagitta)
+
+        # 公差介于真实弓高与单段凸包上界之间。圆弧在保持端点和整段
+        # 投影条件的情况下可由分段凸包证明通过，不能以采样值代替上界。
+        chord_tolerance = 1.05*exact_sagitta
+        tightened = self._certify(nodes,[(0,1,2)],[face],chord_tolerance_m=chord_tolerance)
+        self.assertEqual(tightened['matched_open_edge_count'],3)
+        arc_evidence = tightened['edge_evidence'][-1]
+        self.assertEqual(arc_evidence['cad_chord_bound_subinterval_count'],8)
+        self.assertGreater(arc_evidence['initial_cad_to_fe_distance_upper_bound_m'],chord_tolerance)
+        self.assertAlmostEqual(arc_evidence['cad_to_fe_sampled_lower_bound_m'],exact_sagitta,places=13)
+        for name in ('cad_to_fe_distance_upper_bound_m','fe_to_cad_distance_upper_bound_m'):
+            self.assertGreaterEqual(arc_evidence[name],exact_sagitta)
+            self.assertLessEqual(arc_evidence[name],chord_tolerance)
+
+        # 真实圆弧参数中点在圆弧上；审查记录边界保证候选唯一且未跨端点。
+        from copy import deepcopy
+        from bevel_gear.native_boundary_geometry import midpoint_native_cad_trim_m
+        original = strict['edge_evidence'][-1]
+        position = midpoint_native_cad_trim_m([face],original)
+        self.assertAlmostEqual(position[0],.001*radius*math.cos(angle/2),places=14)
+        self.assertAlmostEqual(position[1],.001*radius*math.sin(angle/2),places=14)
+        self.assertAlmostEqual(position[2],0.,places=14)
+        with self.assertRaisesRegex(ValueError,'唯一拒绝弦差候选'):
+            midpoint_native_cad_trim_m([face],dict(original,rejected_chord_candidate_count=2))
+        tampered = deepcopy(original)
+        tampered['closest_rejected_chord']['cad_parameter_interval'] = [0.,2.*math.pi]
+        with self.assertRaisesRegex(ValueError,'有限 CAD 裁边参数域'):
+            midpoint_native_cad_trim_m([face],tampered)
 
     def test_two_open_edges_cannot_share_the_same_cad_interval(self):
         face = self._face([(0,0,0),(3,0,0),(3,3,0),(0,3,0)])
