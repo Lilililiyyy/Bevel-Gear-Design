@@ -140,7 +140,7 @@ Checks cover numerical geometry/strength comparisons, contact constraints, force
 ## Current release and roadmap
 
 - **0.10.0**: Straight/spiral geometry and standard strength, actual surfaces and CAD, TCA, spiral full-gear FE and local semi-analytical contact, and reproducible bilingual example figures.
-- **In development**: The 17/47 spiral pair has passed [CAD/FE boundary preflight with local mesh refinement](docs/native_fe_case.md#1747-弧齿副的两相位验证) at 0° and +2.647°. A TET4 benchmark verifies [loaded contact on clipped cells](docs/native_partial_cells.md). Planned work includes full-gear loaded validation, pressure-grid and phase convergence, and an unloaded tangency reference on the same FE mesh.
+- **In development**: The 17/47 spiral pair passed [boundary preflight, clipped-cell load mapping, and coverage checks after finite rotation](docs/native_fe_case.md#1747-弧齿副的两相位验证) at 0° and +2.647°. A TET4 benchmark verifies [loaded contact on clipped cells](docs/native_partial_cells.md). Planned work includes a full-gear loaded solve on the refined mesh, pressure-grid and phase convergence, and an unloaded tangency reference on the same FE mesh.
 - **Later extensions**: Cutter-generated straight-gear roots and complete-flank contact workflows, broader installation-error and ease-off analysis, support flexibility and pressure experiments. These are planned features.
 
 ## Documentation and layout

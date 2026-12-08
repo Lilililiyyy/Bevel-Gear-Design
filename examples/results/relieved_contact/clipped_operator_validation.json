@@ -1,0 +1,130 @@
+{
+  "schema": "bevel_native_fe_clipped_operator_validation_v1",
+  "case_file": "spiral_17_47_relieved_native_fe_cycle9_case.json",
+  "tooth_counts": [
+    17,
+    47
+  ],
+  "pressure_grid_spacing_m": [
+    0.0005930232558139535,
+    5e-05
+  ],
+  "local_refinement": {
+    "member": "pinion",
+    "bisected_boundary_edges": 8,
+    "additional_nodes": 8,
+    "additional_tetrahedra": 12,
+    "chord_tolerance_m": 2e-06
+  },
+  "full_gear_loaded_equilibrium_recomputed": false,
+  "phases": [
+    {
+      "phase_index": 4,
+      "driver_angle_rad": 0.0,
+      "initial_follower_angle_rad": -0.0006702947268809077,
+      "replay_follower_angle_rad": -0.0006691839541905548,
+      "replay_column_keys_and_clipping_class_match_initial_pose": true,
+      "patches": [
+        {
+          "tooth_offset": -2,
+          "complete_columns": 590,
+          "clipped_columns": 69,
+          "missing_columns": 0,
+          "initial_maximum_effective_area_relative_difference": 5.448135084852719e-16,
+          "initial_maximum_unit_normal_traction_absolute_error": 4.440892098500626e-16,
+          "replay_checked_intersection_vertices": 151378
+        },
+        {
+          "tooth_offset": -1,
+          "complete_columns": 2337,
+          "clipped_columns": 175,
+          "missing_columns": 0,
+          "initial_maximum_effective_area_relative_difference": 4.0537949141510842e-16,
+          "initial_maximum_unit_normal_traction_absolute_error": 4.440892098500626e-16,
+          "replay_checked_intersection_vertices": 786325
+        },
+        {
+          "tooth_offset": 0,
+          "complete_columns": 2780,
+          "clipped_columns": 109,
+          "missing_columns": 0,
+          "initial_maximum_effective_area_relative_difference": 5.984688812491127e-16,
+          "initial_maximum_unit_normal_traction_absolute_error": 5.551115123125783e-16,
+          "replay_checked_intersection_vertices": 976524
+        },
+        {
+          "tooth_offset": 1,
+          "complete_columns": 971,
+          "clipped_columns": 120,
+          "missing_columns": 0,
+          "initial_maximum_effective_area_relative_difference": 3.893906136192139e-16,
+          "initial_maximum_unit_normal_traction_absolute_error": 4.440892098500626e-16,
+          "replay_checked_intersection_vertices": 265405
+        },
+        {
+          "tooth_offset": 2,
+          "complete_columns": 0,
+          "clipped_columns": 0,
+          "missing_columns": 0,
+          "initial_maximum_effective_area_relative_difference": 0.0,
+          "initial_maximum_unit_normal_traction_absolute_error": 0.0,
+          "replay_checked_intersection_vertices": 0
+        }
+      ]
+    },
+    {
+      "phase_index": 5,
+      "driver_angle_rad": 0.04619989196455579,
+      "initial_follower_angle_rad": -0.017376416333344216,
+      "replay_follower_angle_rad": -0.01737558372000275,
+      "replay_column_keys_and_clipping_class_match_initial_pose": true,
+      "patches": [
+        {
+          "tooth_offset": -2,
+          "complete_columns": 716,
+          "clipped_columns": 70,
+          "missing_columns": 0,
+          "initial_maximum_effective_area_relative_difference": 4.098035732247031e-16,
+          "initial_maximum_unit_normal_traction_absolute_error": 4.440892098500626e-16,
+          "replay_checked_intersection_vertices": 182503
+        },
+        {
+          "tooth_offset": -1,
+          "complete_columns": 2573,
+          "clipped_columns": 178,
+          "missing_columns": 0,
+          "initial_maximum_effective_area_relative_difference": 3.68263306118048e-16,
+          "initial_maximum_unit_normal_traction_absolute_error": 4.440892098500626e-16,
+          "replay_checked_intersection_vertices": 832555
+        },
+        {
+          "tooth_offset": 0,
+          "complete_columns": 2799,
+          "clipped_columns": 97,
+          "missing_columns": 0,
+          "initial_maximum_effective_area_relative_difference": 3.001300315353527e-16,
+          "initial_maximum_unit_normal_traction_absolute_error": 4.440892098500626e-16,
+          "replay_checked_intersection_vertices": 969190
+        },
+        {
+          "tooth_offset": 1,
+          "complete_columns": 732,
+          "clipped_columns": 84,
+          "missing_columns": 0,
+          "initial_maximum_effective_area_relative_difference": 4.052617784995604e-16,
+          "initial_maximum_unit_normal_traction_absolute_error": 4.440892098500626e-16,
+          "replay_checked_intersection_vertices": 195262
+        },
+        {
+          "tooth_offset": 2,
+          "complete_columns": 0,
+          "clipped_columns": 0,
+          "missing_columns": 0,
+          "initial_maximum_effective_area_relative_difference": 0.0,
+          "initial_maximum_unit_normal_traction_absolute_error": 0.0,
+          "replay_checked_intersection_vertices": 0
+        }
+      ]
+    }
+  ]
+}
