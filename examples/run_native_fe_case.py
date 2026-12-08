@@ -43,7 +43,9 @@ def _pure_template(template):
     if not isinstance(template,dict) or set(template)!={'frames','driving_angle_rad','reference_follower_angle_rad','pinion_torque_nm','pinion_to_wheel_ratio','patches'}:
         raise ValueError('原生模板只接受明确几何／载荷参数，不读取旧gap／压力／C')
     for patch in template['patches']:
-        if set(patch)!={'tooth_offset','grid','plane','requested_mask','source_material_reference_frames'}:raise ValueError('patch含非几何输入或缺少fresh mask')
+        required={'tooth_offset','grid','plane','requested_mask','source_material_reference_frames'}
+        optional={'partial_boundary_mask','physical_exterior_mask','physical_boundary_edges'}
+        if not required<=set(patch)<=required|optional:raise ValueError('patch含非几何输入或缺少fresh mask')
     result=safe(template);validate_frames(result['frames'])
     for p in result['patches']:
         validate_grid(p['grid']);validate_plane(p['plane']);validate_frames(p['source_material_reference_frames'])
@@ -194,7 +196,11 @@ def run_grid_study(prepared,entries,output,*,workflow_inputs,compact_facets=None
                 if template['driving_angle_rad']!=phases[i]:raise ValueError('模板与原相位角不同')
                 reply=solve_native_fe_contact(prepared,template,compact_facets=compact_facets,
                     include_body_fields=True,progress=progress,**(solver or {}))
-                core=dict(reply['result']);accepted=reply.get('accepted') is True
+                core=dict(reply['result'] or {});accepted=reply.get('accepted') is True
+                if not accepted:
+                    core['native_rejection_reasons']=reply.get('rejection_reasons',[])
+                    if reply['result'] is None:
+                        core.update(converged=False,status='native_contact_rejected_before_equilibrium')
                 after=_identity();_actual_imports(identity)
                 if after!=identity:raise RuntimeError('计算源码改变，不保存为正式接受态')
                 if accepted:

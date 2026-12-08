@@ -144,7 +144,7 @@ from bevel_gear.native_fe_operator import (
 
 完整cell的线性剩余间隙为`g + W₁ᵀu₁ + W₂ᵀu₂ − θℓ₂`。系数为两体各自`c=±N/(N·n)`，主动体取负，从动体取正；N为实际FE外法向，n为共同投影法向。不夹取法向分母或FE重心坐标。
 
-`source_valid_mask`始终表示原请求。未完整覆盖的cell保留`partial_records`、实际missing GeoJSON和原piece数据，其面积权重仍为真实片面积／完整cell面积；该cell不进入W。业务层必须拒绝或显式处理partial，不能当作已验证零压力背景。
+`source_valid_mask`始终表示原请求。默认完整格分支将未完整覆盖的格保存在`partial_records`，保留原交片和缺失区域，未纳入载荷算子`W`。显式物理边界分支的输入和面积定义见[部分面元接触](native_partial_cells.md)。
 
 内部保留`maximum_mapping_error_m`、`maximum_fe_ray_shape_closure_error_m`等兼容字段；本分支指真实FE射线与P1节点映射的闭合误差，不是CAD与FE离散误差，也不能改名为后者。
 
@@ -193,7 +193,7 @@ print(len(system["records"]), proof["passed"])  # 12 True
 
 `native_fe_contact.solve_native_fe_contact(prepared, geometry_template, *, compact_facets=None, ...)` 在已有整轮FE系统上直接运行真实边界接触。`geometry_template` 明确给出 `frames`（整体R0及世界轴）、`driving_angle_rad`、`reference_follower_angle_rad`、`pinion_torque_nm`、`pinion_to_wheel_ratio=z1/z2` 和 `patches`；每个patch包含 `tooth_offset`、`grid`、`plane`、布尔 `requested_mask`，以及需要材料投影时的 `source_material_reference_frames`。模板中额外的旧压力、间隙或柔度字段不参与新求解。
 
-`compact_facets=None` 时从prepared的真实完整四面体边界及实际CAD工作面提取；显式传入时仍核对原全局节点、坐标和真实外边界三角形。每次API调用首个QP冷启动，同一相位的后续外步只映射前次承载物理格，不继承旧力或柔度列。每步重建当前φ的W/g0/力臂；出现partial或缺失原请求格直接拒绝，不能通过缩小有效掩码补零。
+`compact_facets=None` 时从prepared的真实完整四面体边界及实际CAD工作面提取；显式传入时仍核对原全局节点、坐标和真实外边界三角形。每次API调用首个QP冷启动，同一相位的后续外步只映射前次承载物理格，不继承旧力或柔度列。每步重建当前φ的W/g0/力臂。默认要求原请求格完整覆盖。已知实体边界的裁切格可用`allow_partial_cells=True`显式纳入，无法核实的原请求格仍会触发拒绝。参数、数据布局与小模型复算见[部分面元接触](native_partial_cells.md)。
 
 主要参数为 `maximum_outer_iterations=6`、`outer_step_tolerance_rad=1e-8`、`mean_geometry_tolerance_m=1e-10`、`maximum_piece_penetration_m=2e-7`、`maximum_working_set=2048` 和 `batch_cells=128`。外步、平均几何及片顶点门限可收紧；最终仍须核验真实u下全部原片顶点及实际加载φ重建。接触斑触窗或无效邻格、名义主动轴扭矩残差超限也不会接受。
 

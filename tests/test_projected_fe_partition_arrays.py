@@ -89,10 +89,82 @@ class ArrayPartitionTests(unittest.TestCase):
         self.assertGreater(len(new['piece_vertices_xy_m']),0)
         self.assertEqual(new['matrices']['pinion'].shape[1],0)
 
+    def test_declared_edge_cell_uses_actual_support_for_force_work_and_torque(self):
+        first=body('pinion',3,2,a=.2,b=-.1)
+        second=body('wheel',2,3,a=.3,b=.05,c=.2,diagonal=1,reverse=True)
+        edge=dict(row=0,column=0,bounds_xy_m=[.5,.2,1.5,.8],allow_partial=True)
+        complete=dict(row=1,column=0,bounds_xy_m=[-.8,-.6,-.3,-.1])
+        zero=dict(row=0,column=1,bounds_xy_m=[1.,1.,2.,2.],allow_partial=True)
+        undeclared=dict(row=0,column=2,bounds_xy_m=[-1.5,.2,-.5,.8])
+        cells=[edge,complete,zero,undeclared]
+        integrator=ArrayProjectedFEIntegrator(first,second,PLANE)
+        baseline=integrator.build_cells(cells)
+        result=integrator.build_cells(cells,allow_partial_cells=True)
+        # 将未知区域人工精确裁去，作为旧完整面元接口的独立积分参照。
+        cropped=dict(edge,bounds_xy_m=[.5,.2,1.,.8])
+        strict=integrator.build_cells([cropped,complete])
+        scalar=build_projected_fe_contact_system(first,second,PLANE,cells,allow_partial_cells=True)
+        self.assertEqual(baseline['active_cell_count'],1)
+        self.assertEqual(result['active_cell_count'],2)
+        self.assertEqual(result['complete_cell_count'],1)
+        self.assertEqual(result['partial_cell_count'],3)
+        self.assertEqual(result['accepted_partial_cell_count'],1)
+        self.assertEqual(result['rejected_partial_cell_count'],2)
+        np.testing.assert_array_equal(result['cell_to_column'],[0,1,-1,-1])
+        np.testing.assert_array_equal(result['cell_accepted_partial_mask'],[True,False,False,False])
+        np.testing.assert_allclose(result['cell_effective_areas_m2'],[.3,.25,0.,0.],rtol=0,atol=2e-15)
+        record=result['records'][0];coverage=record['coverage']
+        self.assertNotIn('first_corner_points_world_m',record)
+        self.assertAlmostEqual(record['nominal_area_plane_m2'],.6,places=14)
+        self.assertAlmostEqual(record['area_plane_m2'],.3,places=14)
+        self.assertAlmostEqual(coverage['covered_area_plane_m2'],.3,places=14)
+        self.assertAlmostEqual(coverage['missing_area_plane_m2'],.3,places=14)
+        self.assertAlmostEqual(coverage['integration_weight_sum'],1.,places=14)
+        self.assertAlmostEqual(record['gap_m'],.1*.75+.15*.5+.2,places=14)
+        self.assertIsNone(result['cell_statuses'][2]['record_index'])
+        self.assertIsNone(result['cell_statuses'][3]['record_index'])
+        self.assertIsNotNone(result['cell_statuses'][3]['missing_geometry_geojson'])
+
+        pressure_pa=7.
+        force_n=pressure_pa*record['area_plane_m2']
+        self.assertAlmostEqual(force_n,2.1,places=14)
+        for data,a,b,sign in ((first,.2,-.1,-1.),(second,.3,.05,1.)):
+            member=data['name']
+            operator=result['matrices'][member]
+            np.testing.assert_allclose(operator.toarray(),strict['matrices'][member].toarray(),rtol=0,atol=3e-14)
+            np.testing.assert_allclose(operator.toarray(),scalar['matrices'][member].toarray(),rtol=0,atol=3e-14)
+            loads=(operator@np.array([force_n,0.])).reshape(-1,3)
+            coefficient=sign*np.array([-a,-b,1.])
+            np.testing.assert_allclose(loads.sum(axis=0),force_n*coefficient,rtol=0,atol=2e-14)
+            torque_on_member=np.cross(data['nodes_m'],loads).sum(axis=0)[2]
+            self.assertAlmostEqual(torque_on_member,-force_n*record['levers_m'][member],places=14)
+            # 仿射位移的支承平均值等于真实支承中心值；独立核对施力功与W.T。
+            x,y,_=data['nodes_m'].T
+            u=np.column_stack((.01*x,.02*y,.03*x-.04*y))
+            center_u=np.array([.01*.75,.02*.5,.03*.75-.04*.5])
+            self.assertAlmostEqual(float((operator.T@u.ravel())[0]),float(coefficient@center_u),places=14)
+            self.assertAlmostEqual(float(np.sum(loads*u)),float(force_n*(coefficient@center_u)),places=14)
+
+        u={member:np.zeros(operator.shape[0]) for member,operator in result['matrices'].items()}
+        proof=evaluate_array_piece_vertices(result,u,0.)
+        self.assertAlmostEqual(proof['cell_checks'][0]['minimum_remaining_gap_m'],.28,places=14)
+        self.assertFalse(proof['partial_cells_excluded_from_QP_but_preserved'])
+
     def test_overlapping_pressure_cells_rejected(self):
         cells=[dict(tooth_offset=0,row=0,column=i,bounds_xy_m=[-.5,-.5,.5,.5]) for i in range(2)]
         with self.assertRaisesRegex(ValueError,'正面积重叠'):
             ArrayProjectedFEIntegrator(body('pinion',1,1),body('wheel',1,1,c=.1,reverse=True),PLANE).build_cells(cells)
+
+    def test_overlap_small_relative_to_rectangle_can_duplicate_clipped_traction(self):
+        first=body('pinion',1,1);second=body('wheel',1,1,c=.1,reverse=True)
+        edge=-1.+1.e-4
+        cells=[dict(row=0,column=0,bounds_xy_m=[.1,-2.,.5,edge],allow_partial=True),
+            dict(row=1,column=0,bounds_xy_m=[.1,edge-1e-14,.5,-.6])]
+        self.assertEqual(ArrayProjectedFEIntegrator(first,second,PLANE).build_cells(cells)['active_cell_count'],1)
+        with self.assertRaisesRegex(ValueError,'实际支承存在正面积重叠'):
+            ArrayProjectedFEIntegrator(first,second,PLANE).build_cells(cells,allow_partial_cells=True)
+        with self.assertRaisesRegex(ValueError,'实际支承存在正面积重叠'):
+            build_projected_fe_contact_system(first,second,PLANE,cells,allow_partial_cells=True)
 
     def test_numeric_only_payload_roundtrips_without_pickle(self):
         _,actual,integrator=self.compare(body('pinion',2,3),body('wheel',4,2,c=.1,reverse=True),requests())

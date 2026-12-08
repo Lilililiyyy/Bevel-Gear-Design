@@ -4,7 +4,7 @@
 调用正式solve_native_fe_contact，独立稠密消元复核最终活动柔度、位移、
 能量及轴矩。它是数值接口回归，不是齿轮算例或Hertz无限体误差认证。
 
-运行：python examples/validate_native_contact.py
+运行：python examples/validate_native_contact.py [--partial-boundary]
 依赖：NumPy、SciPy、Shapely；不需要CAD引擎、网格器或厂商组件。
 """
 from __future__ import annotations
@@ -85,8 +85,8 @@ def _block(member,*,divisions,width_m,depth_m,centre_x_m,radius_m):
     return mesh,fixed,compact
 
 
-def build_fixture(*,divisions=7,pressure_count=8,torque_nm=-.003):
-    """构造两块真实ElasticSystem；远离接触的端面全约束，三个平移为零。"""
+def build_fixture(*,divisions=7,pressure_count=8,torque_nm=-.003,partial_boundary=False):
+    """构造两块真实ElasticSystem；可将平块真实边界移至压力面元内部。"""
     import numpy as np
     from bevel_gear.elasticity import ElasticMaterial,ElasticSystem
     if isinstance(divisions,bool) or not isinstance(divisions,int) or not 6<=divisions<=10:
@@ -95,11 +95,19 @@ def build_fixture(*,divisions=7,pressure_count=8,torque_nm=-.003):
         raise ValueError('压力格数须为7至11整数')
     if not math.isfinite(torque_nm) or not -.03<=torque_nm<0:
         raise ValueError('本案例负扭矩须满足−0.03≤T<0 N·m')
+    if not isinstance(partial_boundary, bool):
+        raise ValueError('部分面元案例开关须为布尔值')
     width=.001;depth=.001;radius=.1;centre=.03
+    left_grid_centre=-.0004
+    spacing=.0008/(pressure_count-1)
+    edge_column=pressure_count//2
+    # 大轮左缘越过名义单元中心少量距离，留下38.75%的真实投影面积。
+    edge_x=left_grid_centre+(edge_column+.1125)*spacing
+    wheel_centre=centre+width/2+edge_x if partial_boundary else centre
     material=ElasticMaterial(210e9,.3);systems={};compact={}
     for member in ('pinion','wheel'):
         mesh,fixed,part=_block(member,divisions=divisions,width_m=width,depth_m=depth,
-            centre_x_m=centre,radius_m=radius)
+            centre_x_m=wheel_centre if member=='wheel' else centre,radius_m=radius)
         systems[member]=ElasticSystem(mesh,material,fixed,maximum_dofs=1200)
         compact[member]={0:part}
     if sum(len(s.mesh.nodes_m) for s in systems.values())>=1000:
@@ -108,13 +116,22 @@ def build_fixture(*,divisions=7,pressure_count=8,torque_nm=-.003):
         models={m:SimpleNamespace(request=SimpleNamespace(tooth_count=17)) for m in systems})
     frames=dict(pinion_rotation_rows=np.eye(3),wheel_rotation_rows=np.eye(3),
         pinion_axis_world=[0.,1.,0.],wheel_axis_world=[0.,-1.,0.],translation_m=[0.,0.,0.])
-    spacing=.0008/(pressure_count-1)
+    requested=np.ones((pressure_count,pressure_count),dtype=bool)
+    patch=dict(tooth_offset=0,
+        grid=dict(x_count=pressure_count,y_count=pressure_count,spacing_x_m=spacing,spacing_y_m=spacing,
+            origin_xy_m=(left_grid_centre,-.0004)),
+        plane=dict(origin_world_m=[centre,0.,0.],tangent_rows=[[1.,0.,0.],[0.,1.,0.]],normal_world=[0.,0.,1.]),
+        requested_mask=requested,source_material_reference_frames=deepcopy(frames))
+    if partial_boundary:
+        requested[:,:edge_column]=False
+        partial=np.zeros_like(requested);partial[:,edge_column]=True
+        exterior=np.zeros_like(requested);exterior[:,edge_column-1]=True
+        # 大轮工作面位于k=0。左侧每行第一个节点为真实实体边；保存全局号。
+        left_edge=[j*(divisions+1) for j in range(divisions+1)]
+        patch.update(partial_boundary_mask=partial,physical_exterior_mask=exterior,
+            physical_boundary_edges={'wheel':[[a,b] for a,b in zip(left_edge[:-1],left_edge[1:])]})
     template=dict(frames=frames,driving_angle_rad=0.,reference_follower_angle_rad=0.,
-        pinion_torque_nm=float(torque_nm),pinion_to_wheel_ratio=1.,patches=[dict(tooth_offset=0,
-            grid=dict(x_count=pressure_count,y_count=pressure_count,spacing_x_m=spacing,spacing_y_m=spacing,
-                origin_xy_m=(-.0004,-.0004)),
-            plane=dict(origin_world_m=[centre,0.,0.],tangent_rows=[[1.,0.,0.],[0.,1.,0.]],normal_world=[0.,0.,1.]),
-            requested_mask=np.ones((pressure_count,pressure_count),dtype=bool),source_material_reference_frames=deepcopy(frames))])
+        pinion_torque_nm=float(torque_nm),pinion_to_wheel_ratio=1.,patches=[patch])
     return prepared,template,compact
 
 
@@ -203,24 +220,26 @@ def audit_dense_reference(prepared,answer,template):
     return result
 
 
-def run_validation(*,divisions=7,pressure_count=8,torque_nm=-.003,progress=None):
-    """正式原生FE+真实QP端到端验证；失败保留原拒绝原因，不放宽门限。"""
+def run_validation(*,divisions=7,pressure_count=8,torque_nm=-.003,progress=None,partial_boundary=False):
+    """正式原生FE与真实QP端到端验证，失败保留原拒绝原因和门限。"""
     import numpy as np
     from bevel_gear.native_fe_contact import solve_native_fe_contact
-    prepared,template,compact=build_fixture(divisions=divisions,pressure_count=pressure_count,torque_nm=torque_nm)
+    prepared,template,compact=build_fixture(divisions=divisions,pressure_count=pressure_count,torque_nm=torque_nm,
+        partial_boundary=partial_boundary)
     before={m:dict(nodes=_identity(s.mesh.nodes_m),tetrahedra=_identity(s.mesh.tetrahedra),
         boundary_triangles=_identity(s.mesh.boundary_triangles),boundary_tags=_identity(s.mesh.boundary_tags))
         for m,s in prepared.systems.items()}
     answer=solve_native_fe_contact(prepared,template,compact_facets=compact,maximum_outer_iterations=6,
         outer_step_tolerance_rad=1e-8,mean_geometry_tolerance_m=1e-10,maximum_piece_penetration_m=2e-7,
-        maximum_fe_ray_closure_m=1e-10,maximum_working_set=256,batch_cells=32,include_body_fields=True,progress=progress)
+        maximum_fe_ray_closure_m=1e-10,maximum_working_set=256,batch_cells=7 if partial_boundary else 32,
+        include_body_fields=True,progress=progress,allow_partial_cells=partial_boundary)
     audit=None if not answer['accepted'] else audit_dense_reference(prepared,answer,template)
     after={m:dict(nodes=_identity(s.mesh.nodes_m),tetrahedra=_identity(s.mesh.tetrahedra),
         boundary_triangles=_identity(s.mesh.boundary_triangles),boundary_tags=_identity(s.mesh.boundary_tags))
         for m,s in prepared.systems.items()}
     if before!=after:raise ArithmeticError('原生接触验证改写了输入网格')
     core=answer['result']
-    return dict(schema='small_true_TET4_native_contact_validation_v1',
+    result=dict(schema='small_true_TET4_native_contact_validation_v1',
         passed=bool(answer['accepted'] and audit and audit['passed']),native_contact_accepted=answer['accepted'],
         rejection_reasons=answer['rejection_reasons'],dense_reference=audit,
         geometry_check=answer['geometry_check'],geometry_outer_history=answer['geometry_outer_history'],
@@ -236,6 +255,22 @@ def run_validation(*,divisions=7,pressure_count=8,torque_nm=-.003,progress=None)
         limitations=['合成有限体的轻量数值回归，不是实际齿轮几何或Hertz无限体误差认证',
             '只检查指定有限候选窗，未认证其他材料面/大滑动/体网格及压力网格收敛',
             '总受载TE与末步delta分开；未求卸载FE网格相切，不宣称纯弹性TE'])
+    if partial_boundary:
+        active_partial=[]
+        active_keys=set() if core is None else set(core.get('active_cell_keys', ()))
+        forces=() if not active_keys else np.asarray(core['equilibrium']['forces_n'])
+        for i,record in enumerate(answer['system']['records']):
+            key=(record['tooth_offset'],record['row'],record['column'])
+            if key not in active_keys or not record['coverage'].get('accepted_partial'):
+                continue
+            active_partial.append(dict(row=record['row'],column=record['column'],
+                area_plane_m2=record['area_plane_m2'],force_n=float(forces[i]),
+                pressure_pa=float(forces[i]/record['area_plane_m2'])))
+        result['partial_boundary']=dict(loaded_partial_cells=active_partial,
+            verified_exterior_cells=int(answer['system']['geometry']['patches'][0].get(
+                'native_physical_exterior_mask',np.zeros((),dtype=bool)).sum()))
+        result['passed']=bool(result['passed'] and active_partial)
+    return result
 
 
 def main():
@@ -244,16 +279,20 @@ def main():
     parser.add_argument('--pressure-count',type=int,default=8)
     parser.add_argument('--torque-nm',type=float,default=-.003)
     parser.add_argument('--output',type=Path)
+    parser.add_argument('--partial-boundary',action='store_true',help='验证真实边界裁切的承载面元')
     args=parser.parse_args()
-    result=run_validation(divisions=args.divisions,pressure_count=args.pressure_count,torque_nm=args.torque_nm)
+    result=run_validation(divisions=args.divisions,pressure_count=args.pressure_count,torque_nm=args.torque_nm,
+        partial_boundary=args.partial_boundary)
     if args.output is not None:
         if args.output.exists():raise FileExistsError('不能覆盖已有验证输出')
         args.output.parent.mkdir(parents=True,exist_ok=True)
         args.output.write_text(json.dumps(result,ensure_ascii=False,allow_nan=False,indent=2,
             default=lambda value:value.tolist())+'\n',encoding='utf8')
-    print(json.dumps(dict(passed=result['passed'],native_contact_accepted=result['native_contact_accepted'],
+    summary=dict(passed=result['passed'],native_contact_accepted=result['native_contact_accepted'],
         rejection_reasons=result['rejection_reasons'],outer_iterations=len(result['geometry_outer_history']),
-        dense_reference=result['dense_reference']),ensure_ascii=False),flush=True)
+        dense_reference=result['dense_reference'])
+    if args.partial_boundary:summary['partial_boundary']=result['partial_boundary']
+    print(json.dumps(summary,ensure_ascii=False),flush=True)
     if not result['passed']:raise SystemExit('原生FE端到端验证未通过，保留真实失败状态')
 
 

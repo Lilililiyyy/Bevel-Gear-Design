@@ -46,22 +46,27 @@ class NativeIdentityTests(unittest.TestCase):
 
 @unittest.skipUnless(HAS_NUMERIC,'需要可选NumPy/SciPy/GEOS')
 class NativeGeometryTests(unittest.TestCase):
-    def fixture(self):
+    def fixture(self, *, partial=False):
         import numpy as np
         from scipy import sparse
+        from shapely.geometry import box, mapping
         from types import SimpleNamespace
         rotations=dict(pinion=np.asarray([[np.cos(.2),-np.sin(.2),0.],[np.sin(.2),np.cos(.2),0.],[0.,0.,1.]]),
             wheel=np.asarray([[1.,0.,0.],[0.,np.cos(.3),-np.sin(.3)],[0.,np.sin(.3),np.cos(.3)]]))
         ids=np.asarray([1,3,4]);meshes={};worlds={};normals={};frames={}
         for member in ('pinion','wheel'):
             xy=np.asarray([[-2.,-2.],[2.,-2.],[0.,2.]])
+            if partial and member == 'pinion':
+                xy = np.asarray([[0., -2.], [2., 0.], [0., 2.]])
             height=np.zeros(3) if member=='pinion' else .03+.02*xy[:,0]-.01*xy[:,1]
             world=np.column_stack((xy,height));nodes=np.zeros((6,3));nodes[ids]=world@rotations[member]
             meshes[member]=SimpleNamespace(nodes_m=nodes,boundary_triangles=np.asarray([ids]))
             worlds[member]=world;normal=np.cross(world[1]-world[0],world[2]-world[0]);normal/=np.linalg.norm(normal)
             normals[member]=normal if member=='pinion' else -normal
             frames[member+'_rotation_rows']=rotations[member];frames[member+'_axis_world']=[0.,0.,1.]
-        vertices=[np.asarray([[-.25,-.25],[.25,-.25],[.25,.25]]),np.asarray([[-.25,-.25],[.25,.25],[-.25,.25]])]
+        west = 0. if partial else -.25
+        vertices=[np.asarray([[west,-.25],[.25,-.25],[.25,.25]]),np.asarray([[west,-.25],[.25,.25],[west,.25]])]
+        area = (.25-west)*.5
         samples=[];W={m:np.zeros((18,1)) for m in meshes};levers={m:0. for m in meshes}
         for piece in vertices:
             xy=piece.mean(axis=0);mappings={};coefs={};ells={}
@@ -73,16 +78,26 @@ class NativeGeometryTests(unittest.TestCase):
                     facet_index=0,normal_world=normal,normal_cosine=cosine,distance_m=0.)
                 levers[member]+=.5*ells[member]
                 for node,shape in zip(ids,weights):W[member][3*node:3*node+3,0]+=.5*shape*coefs[member]
-            samples.append(dict(piece_vertices_xy_m=piece,piece_area_plane_m2=.125,integration_weight=.5,target_xy_m=xy,
+            samples.append(dict(piece_vertices_xy_m=piece,piece_area_plane_m2=area*.5,integration_weight=.5,target_xy_m=xy,
                 mappings=mappings,coefficients_local=coefs,levers_m=ells,gap_m=mappings['wheel']['height_m']-mappings['pinion']['height_m']))
-        record=dict(tooth_offset=0,row=0,column=0,area_plane_m2=.25,gap_m=.03,levers_m=levers,quadrature=samples)
+        record=dict(tooth_offset=0,row=0,column=0,area_plane_m2=area,gap_m=.03 if not partial else .0325,levers_m=levers,quadrature=samples)
         patch=dict(tooth_offset=0,frames=frames,source_material_reference_frames=dict(pinion_rotation_rows=np.eye(3)),
             grid=dict(spacing_x_m=.5,spacing_y_m=.5,origin_xy_m=[0.,0.]),valid_mask=[[True]],
             plane_origin_world_m=[0.,0.,0.],plane_tangent_rows=[[1.,0.,0.],[0.,1.,0.]],plane_outward_normal_world=[0.,0.,1.],
             geometry_source='FE_boundary',integration_method=NATIVE_INTEGRATION_METHOD)
-        return dict(geometry_source='FE_boundary',integration_method=NATIVE_INTEGRATION_METHOD,
+        system = dict(geometry_source='FE_boundary',integration_method=NATIVE_INTEGRATION_METHOD,
             geometry=dict(geometry_source='FE_boundary',integration_method=NATIVE_INTEGRATION_METHOD,patches=[patch]),
-            records=[record],matrices={m:sparse.csc_matrix(w) for m,w in W.items()}),meshes
+            records=[record],matrices={m:sparse.csc_matrix(w) for m,w in W.items()})
+        if partial:
+            system['geometry']['allow_partial_cells'] = True
+            patch.update(source_valid_mask=[[True]], partial_boundary_mask=[[True]],
+                native_effective_cell_area_m2=[[area]], physical_boundary_edges={'pinion': [[1, 4]]})
+            record.update(nominal_area_plane_m2=.25, coverage=dict(status='partial', allow_partial=True,
+                accepted_partial=True, area_plane_m2=.25, covered_area_plane_m2=area,
+                missing_area_plane_m2=.25-area, missing_geometry_geojson=mapping(box(-.25, -.25, 0., .25))))
+            system['typed_patch_arrays'] = [dict(body_projection_tables={member:
+                dict(global_node_ids=ids, local_triangles=[[0, 1, 2]]) for member in meshes})]
+        return system, meshes
 
     def test_true_FE_affine_mean_shapes_W_and_whole_R0(self):
         system,meshes=self.fixture();gaps,keys,proof=audit_native_partition_geometry(system,meshes)
@@ -202,6 +217,59 @@ class NativeGeometryTests(unittest.TestCase):
         system,meshes=self.fixture();system['records'][0]['quadrature']=system['records'][0]['quadrature'][:1]
         system['records'][0]['quadrature'][0]['integration_weight']=1.
         with self.assertRaises(ValueError):audit_native_partition_geometry(system,meshes)
+
+    def test_declared_true_boundary_partial_rebuilds_area_weight_W_and_gap(self):
+        import numpy as np
+        system, meshes = self.fixture(partial=True)
+        gaps, keys, proof = audit_native_partition_geometry(system, meshes)
+        self.assertTrue(proof['passed'])
+        self.assertEqual(proof['accepted_partial_cell_count'], 1)
+        self.assertAlmostEqual(gaps[0], .0325, places=14)
+        self.assertEqual(keys.tolist(), [[0, 0, 0]])
+        for m, sign in (('pinion', -1.), ('wheel', 1.)):
+            nodes = (system['matrices'][m] @ [8.]).reshape(-1, 3)
+            world = nodes @ np.asarray(system['geometry']['patches'][0]['frames'][m+'_rotation_rows']).T
+            self.assertAlmostEqual(float(world[:, 2].sum()), sign*8., places=13)
+
+    def test_explicit_partial_mode_accepts_unaffected_full_and_empty_patches(self):
+        from copy import deepcopy
+        system, meshes = self.fixture()
+        geometry = system['geometry']
+        geometry['allow_partial_cells'] = True
+        full = geometry['patches'][0]
+        full['source_valid_mask'] = [[True]]
+        empty = deepcopy(full)
+        empty.update(tooth_offset=1, source_valid_mask=[[False]], valid_mask=[[False]])
+        geometry['patches'].append(empty)
+        _, keys, proof = audit_native_partition_geometry(system, meshes, include_recomputed_values=True)
+        self.assertTrue(proof['passed'])
+        self.assertEqual(proof['accepted_partial_cell_count'], 0)
+        self.assertEqual(keys.tolist(), [[0, 0, 0]])
+        self.assertEqual(proof['recomputed_effective_cell_areas_m2'].tolist(), [.25])
+
+    def test_declared_partial_does_not_authorize_fictitious_cut_or_omitted_actual_triangle(self):
+        cases = ('wrong_boundary', 'omitted_actual_triangle', 'altered_mask', 'missing_switch')
+        for case in cases:
+            with self.subTest(case=case):
+                system, meshes = self.fixture(partial=True)
+                patch = system['geometry']['patches'][0]
+                if case == 'wrong_boundary':
+                    patch['physical_boundary_edges'] = {'pinion': [[1, 3]]}
+                elif case == 'omitted_actual_triangle':
+                    import numpy as np
+                    mesh = meshes['pinion']
+                    # 实际声明工作面另有一片覆盖名义裁切线左侧，伪造的少装配片须被发现。
+                    rotation = np.asarray(patch['frames']['pinion_rotation_rows'])
+                    mesh.nodes_m[2] = np.asarray([-2., 0., 0.]) @ rotation
+                    mesh.boundary_triangles = np.append(mesh.boundary_triangles, [[1, 4, 2]], axis=0)
+                    system['typed_patch_arrays'][0]['body_projection_tables']['pinion'] = dict(
+                        global_node_ids=[1, 3, 4, 2], local_triangles=[[0, 1, 2], [0, 2, 3]])
+                elif case == 'altered_mask':
+                    patch['partial_boundary_mask'] = [[False]]
+                else:
+                    del system['geometry']['allow_partial_cells']
+                with self.assertRaises(ValueError):
+                    audit_native_partition_geometry(system, meshes)
 
     def test_real_global_FE_triangle_required_not_fake_node_triplet(self):
         system,meshes=self.fixture();system['records'][0]['quadrature'][0]['mappings']['pinion']['nodes'][0]=2
