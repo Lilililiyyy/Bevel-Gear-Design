@@ -199,6 +199,10 @@ print(len(system["records"]), proof["passed"])  # 12 True
 
 返回字典的 `accepted` 表示上述单相位门控；`result` 为最终原QP与角度/几何诊断，`system` 为对应最终typed operator，另有 `geometry_outer_history`、`geometry_check`、`input_fingerprint`、`preparation_audit`、`rejection_reasons` 和 `limitations`。若新operator在进入QP前已不完整，`result=None`，不会把前次u/F配给新W。默认移除完整体响应数组但保留其数字身份；归档或实际材料域审核时应显式使用 `include_body_fields=True`。调用方保有prepared及因子，不因本API调用而被关闭。
 
+### 同网格无载相切
+
+`native_fe_tangency.solve_native_fe_tangency(compact, patches, frames, *, reference_follower_angle_rad, driving_angle_rad, pinion_to_wheel_ratio, loaded_follower_angle_rad, pinion_torque_nm, ...)` 接收两轮按物理齿偏移索引的完整工作面。各 `patch` 给定齿偏移、共同平面的世界坐标原点、切向基及由小轮指向大轮的法向。角度采用相同的装配零位，角度、长度及扭矩分别用 rad、m、N·m。返回开离与穿入端点、控制间隙和 TE 分量。正式归档的读取、网格绑定及复算命令见[有限元案例](native_fe_case.md#同网格无载相切与传动误差)。
+
 生产内存结果以 `operator_input_fingerprint` 和 `actual_native_mesh_numeric_identity` 绑定当前算子及两体完整节点/单元/边界；不要求历史cache或文件路径。正式档案额外绑定实际mesh文件SHA、输入JSON、最终operator和原响应文件；最终operator是输出证据，不写回输入指纹形成循环。
 
 参考φ是调用方明确的数值初值。首QP冷启动不表示任意CAD无载窗口都能承受大刚体外步；若迭代路径使有限工作面投影不完整，应重新设计真实覆盖窗口或初值。`total_loaded_te_rad` 为总受载TE，末步δ为当次参考姿态增量；没有求卸载FE网格相切时不提供纯弹性TE。本入口也不认证完整材料零域、压力空间网格或相位极值收敛。
