@@ -140,9 +140,9 @@ Checks cover numerical geometry/strength comparisons, contact constraints, force
 ## Current release and roadmap
 
 - **0.10.0**: Straight/spiral geometry and standard strength, actual surfaces and CAD, TCA, spiral full-gear FE and local semi-analytical contact, and reproducible bilingual example figures.
-- **Case validation.** The 17/47 spiral pair passed [full-gear loaded contact checks at two phases](docs/native_fe_case.md#1747-弧齿副的两相位验证). At +2.647°, halving the pressure-cell spacing along the long axis changed the raw peak by 4.10%. The peak changed by −0.89% after area-weighted aggregation to the original cells. The [pressure-grid sensitivity results](docs/native_fe_case.md#长向压力格敏感性) include the comparison scale, load, transmission error, and stiffness.
+- **Case validation.** The 17/47 spiral pair passed [full-gear loaded contact checks at two phases](docs/native_fe_case.md#1747-弧齿副的两相位验证). At +2.647°, separate refinements along the long and short axes raised the raw peaks by 4.10% and 31.30%. Aggregating each refined solution to the original cells reduced the peaks by 0.89% and 6.14%. [Pressure-grid comparison and reproduction](docs/native_fe_case.md#窄向压力格敏感性)
 - **Same-mesh unloaded contact.** The 17/47 spiral pair has an unloaded first-contact reference on its FE working flanks at 0° and +2.647°. The reference separates unloaded geometric TE from the elastic contribution to the archived loaded TE. [Method and reproduction](docs/native_fe_case.md#同网格无载相切与传动误差)
-- **Next steps.** Refine the pressure grid along its short axis and check convergence with respect to mesh-phase sampling.
+- **Next steps.** Test joint spatial refinement at a representative phase and quantify sensitivity to mesh-phase sampling over the cycle.
 - **Later extensions**: Cutter-generated straight-gear roots and complete-flank contact workflows, broader installation-error and ease-off analysis, support flexibility and pressure experiments. These are planned features.
 
 ## Documentation and layout

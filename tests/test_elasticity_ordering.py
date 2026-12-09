@@ -28,6 +28,25 @@ class ElasticOrderingTests(unittest.TestCase):
     def test_invalid_ordering_is_rejected(self):
         with self.assertRaises(ValueError):self.system('unknown')
 
+    def test_batched_tetrahedral_assembly_matches_full_system(self):
+        import numpy as np
+
+        full = self.system('symmetric')
+        force = np.random.default_rng(23).normal(size=24)
+        response = full.solve(force)
+        for batch_size in (1, 4, 8):
+            with self.subTest(batch_size=batch_size):
+                batched = self.system('symmetric', assembly_batch_elements=batch_size)
+                np.testing.assert_array_equal(batched.free_dofs, full.free_dofs)
+                difference = (batched.stiffness - full.stiffness).data
+                self.assertLess(np.max(np.abs(difference), initial=0.) / np.max(np.abs(full.stiffness.data)), 1e-14)
+                actual = batched.solve(force)
+                for key in ('displacements_m', 'reaction_forces_n', 'element_stress_pa'):
+                    np.testing.assert_allclose(actual[key], response[key], rtol=3e-13, atol=2e-12)
+                self.assertAlmostEqual(actual['strain_energy_j'] / response['strain_energy_j'], 1., places=13)
+        with self.assertRaises(ValueError):
+            self.system('symmetric', assembly_batch_elements=0)
+
     def test_true_cholesky_factory_has_no_fake_lu_pivot(self):
         import numpy as np
         class Cholesky:

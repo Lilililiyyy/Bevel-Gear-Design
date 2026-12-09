@@ -440,9 +440,12 @@ def main(argv=None):
         help='二分新 CAD 节点到原弦段的最大允许距离，单位 m')
     parser.add_argument('--sparse-solver',choices=('scipy','pardiso64-ooc'),default='pardiso64-ooc')
     parser.add_argument('--mkl-runtime',type=Path);parser.add_argument('--factor-threads',type=int,default=4)
+    parser.add_argument('--assembly-batch-elements',type=int,help='按指定四面体单元数分批组装刚度，降低临时索引和单元矩阵内存')
     parser.add_argument('--ooc-cache-root',type=Path);parser.add_argument('--pinion-ooc-core-mib',type=int);parser.add_argument('--wheel-ooc-core-mib',type=int)
     parser.add_argument('--ooc-maximum-process-rss-gib',type=float);parser.add_argument('--ooc-minimum-free-disk-gib',type=float);parser.add_argument('--ooc-minimum-available-gib',type=float)
     args=parser.parse_args(argv)
+    if args.assembly_batch_elements is not None and (args.through!='solve' or args.assembly_batch_elements<1):
+        parser.error('刚度组装批量仅用于 solve，且须为正整数个单元')
     auto_boundary=args.through=='boundary-preflight' or args.auto_physical_boundaries
     if auto_boundary and (args.through not in ('boundary-preflight','templates','solve') or
             args.mesh_dir is None or args.cad_archive_dir is None):
@@ -543,6 +546,7 @@ def main(argv=None):
             pinion_blank_settings=models['pinion'].settings,wheel_blank_settings=models['wheel'].settings,
             pinion_material=materials['pinion'],wheel_material=materials['wheel'],cad_models=models,meshes=meshes,
             directory=output/'elastic_preparation',maximum_nodes=case['mesh']['maximum_nodes'],
+            assembly_batch_elements=args.assembly_batch_elements,
             **(dict(factorization_factory=factory) if factory else {}))
         if options is None:
             for m,body in prepared.systems.items():
@@ -561,6 +565,8 @@ def main(argv=None):
             actual_cad_sha256=cad_sha,cad_binding_state='manufacturing_BRep_mesh_bound')
         inputs['capabilities']=dict(memory_policy=memory_policy,element_stress_available=memory_policy=='full',
             standard_strength_workflow_independent=True)
+        if args.assembly_batch_elements is not None:
+            inputs['assembly_batch_elements']=args.assembly_batch_elements
         if options is not None:inputs['linear_solver']=options['protocol']
         solver=dict(case['solver'])
         if auto_boundary:
