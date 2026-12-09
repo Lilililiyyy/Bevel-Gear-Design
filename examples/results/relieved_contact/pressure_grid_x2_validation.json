@@ -1,0 +1,146 @@
+{
+  "schema": "bevel_native_fe_pressure_grid_x2_validation_v1",
+  "case_file": "spiral_17_47_relieved_native_fe_cycle9_case.json",
+  "tooth_counts": [
+    17,
+    47
+  ],
+  "phase_index": 5,
+  "driver_angle_rad": 0.04619989196455579,
+  "pinion_torque_nm": -64.0,
+  "pressure_window_m": [
+    0.0255,
+    0.00415
+  ],
+  "same_cad_and_body_meshes": true,
+  "cad_sha256": {
+    "pinion": "fbfecb8a8b37a0d198f437eef3f729e0dc0d3188b900dfac15835f14c1ab6595",
+    "wheel": "61c1f8de6cfb757c308d599073cbf8ddc377dc75a34b19dd62de8cf0c3f779fe"
+  },
+  "body_mesh_sha256": {
+    "pinion": "a3cb058333bacaf2c172f25a0feb43aab2a8b1aee021dd37c6f34d761bf2832a",
+    "wheel": "efd9b84e79efbcaab54f34bd8080bc4086607960a672674a82dc98e70b8f8536"
+  },
+  "piece_penetration_tolerance_m": 1e-06,
+  "comparison": {
+    "reaggregation_definition": "同一粗格的两个细格之力求和，再除以有效投影面积之和；仅比较双方有证据的格，已证实外域细格贡献零面积及零力",
+    "high_pressure_area_definition": "原始 P0 压力达到阈值的整格有效投影面积；分别按物理齿对累加",
+    "peak_coordinate_definition": "原 P0 峰值格中心在各物理齿投影平面内的 x/y 坐标；并列用首格代表且不计算唯一位置差",
+    "common_peak_coarse_cell": {
+      "tooth_offset": -1,
+      "row": 42,
+      "column": 23
+    },
+    "common_coarse_cells": 7249
+  },
+  "resolutions": [
+    {
+      "resolution": "coarse",
+      "pressure_grid_spacing_m": [
+        0.0005930232558139535,
+        5e-05
+      ],
+      "grid_cells_xy": [
+        43,
+        83
+      ],
+      "maximum_pressure_pa": 2214849243.330256,
+      "raw_peak_location": {
+        "tooth_offset": -1,
+        "row": 42,
+        "column": 23,
+        "center_xy_m": [
+          0.0011860465116279063,
+          5.000000000000013e-05
+        ]
+      },
+      "maximum_pressure_at_coarse_scale_pa": 2214849243.330256,
+      "total_force_plane_n": 2849.7842109352537,
+      "contact_area_plane_m2": 4.062209302325581e-06,
+      "high_pressure_projected_area_m2": {
+        "1000000000": 5.040697674418597e-07,
+        "1500000000": 1.1860465116279044e-07
+      },
+      "total_loaded_te_rad": -0.0006649845084459767,
+      "wheel_tangent_stiffness_nm_per_rad": 292540.3260904504,
+      "previous_tooth_pair_load_fraction": 0.5179323719913947,
+      "force_excluded_from_common_bins_n": 0.0,
+      "loaded_contact_accepted": true,
+      "active_cells": 137,
+      "loaded_clipped_cells": 0,
+      "pinion_torque_relative_residual": 0.00024209436168942666,
+      "minimum_loaded_vertex_gap_m": -5.306103163685459e-07,
+      "lost_certified_exterior_cells": 0,
+      "independent_response_audit": {
+        "passed": true,
+        "receipt_sha256": "b72f510d3f76eb58b9c952f3f7b777c0c3db0e942198e1580d67e25245258a73",
+        "weak_average_kkt_passed": true,
+        "pressure_cells": 7249,
+        "clipped_cells": 429,
+        "verified_exterior_cells": 345,
+        "integration_pieces": 577941,
+        "maximum_cell_force_reconstruction_error_n": 4.440892098500626e-16,
+        "condensed_energy_relative_error": 9.13244061942265e-13,
+        "relative_free_dof_residual": {
+          "pinion": 1.3347728929407797e-12,
+          "wheel": 2.5822854941141377e-11
+        }
+      }
+    },
+    {
+      "resolution": "fine",
+      "pressure_grid_spacing_m": [
+        0.00029651162790697675,
+        5e-05
+      ],
+      "grid_cells_xy": [
+        86,
+        83
+      ],
+      "maximum_pressure_pa": 2305700562.5456357,
+      "raw_peak_location": {
+        "tooth_offset": -1,
+        "row": 42,
+        "column": 46,
+        "center_xy_m": [
+          0.0010377906976744185,
+          5.000000000000013e-05
+        ]
+      },
+      "maximum_pressure_at_coarse_scale_pa": 2195055274.183019,
+      "total_force_plane_n": 2849.7824896173224,
+      "contact_area_plane_m2": 4.0325581395348835e-06,
+      "high_pressure_projected_area_m2": {
+        "1000000000": 5.633720930232554e-07,
+        "1500000000": 8.895348837209269e-08
+      },
+      "total_loaded_te_rad": -0.0006648393322962604,
+      "wheel_tangent_stiffness_nm_per_rad": 290586.619081959,
+      "previous_tooth_pair_load_fraction": 0.5184956808403957,
+      "force_excluded_from_common_bins_n": 0.0,
+      "loaded_contact_accepted": true,
+      "active_cells": 272,
+      "loaded_clipped_cells": 0,
+      "pinion_torque_relative_residual": 0.00025665956659148836,
+      "minimum_loaded_vertex_gap_m": -2.047244722514974e-07,
+      "lost_certified_exterior_cells": 0,
+      "independent_response_audit": {
+        "passed": true,
+        "receipt_sha256": "e32ffcb1ff187e6390bdf7faba244876a6e62c087752844573e0e30097c5ebfa",
+        "weak_average_kkt_passed": true,
+        "pressure_cells": 14371,
+        "clipped_cells": 531,
+        "verified_exterior_cells": 399,
+        "integration_pieces": 603200,
+        "maximum_cell_force_reconstruction_error_n": 0.0,
+        "condensed_energy_relative_error": 2.139491681036299e-13,
+        "relative_free_dof_residual": {
+          "pinion": 1.335967475942908e-12,
+          "wheel": 2.591066182673184e-11
+        }
+      }
+    }
+  ],
+  "pressure_grid_convergence_certified": false,
+  "temporal_convergence_certified": false
+}

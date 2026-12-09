@@ -227,6 +227,18 @@ def _independent_member_coverage(domain, projection):
     return shapely.union_all(shapely.intersection(polygons[candidates], domain))
 
 
+def _independent_common_coverage(cell, projections):
+    """用原节点重建逐三角交片后再合并，避免先并面再裁切改变狭小交片的舍入。"""
+    import shapely
+    pinion, pinion_tree = projections['pinion']
+    wheel, wheel_tree = projections['wheel']
+    clipped = shapely.intersection(cell, pinion[pinion_tree.query(cell, predicate='intersects')])
+    clipped = clipped[shapely.area(clipped)>0.]
+    piece, facet = wheel_tree.query(clipped, predicate='intersects')
+    parts = shapely.get_parts(shapely.intersection(clipped[piece], wheel[facet]))
+    return shapely.union_all(parts[shapely.area(parts)>0.])
+
+
 def _segment_tube_intervals(a, b, direction, start, end, tolerance):
     """求目标线段落在有限已声明边距离带内的弧长区间。"""
     def dot(x, y):
@@ -434,8 +446,13 @@ def audit_native_partition_geometry(system, meshes, *, result=None, mapping_tole
         keys.append(key);patch = patches[key[0]]
         grid = patch['grid'].as_dict() if hasattr(patch['grid'], 'as_dict') else patch['grid']
         dx, dy = float(grid['spacing_x_m']), float(grid['spacing_y_m'])
-        centre = np.asarray(grid['origin_xy_m'])+np.asarray([key[2]*dx, key[1]*dy])
-        cell = box(centre[0]-dx/2, centre[1]-dy/2, centre[0]+dx/2, centre[1]+dy/2)
+        ox, oy = grid['origin_xy_m'];j,i = key[1:]
+        if allow_partial and 'partial_boundary_mask' in patch:
+            # 裁切网格按共享格线定义矩形；改写为中心±半步会因舍入移格线，放大极薄裁片的相对误差。
+            cell = box(ox+(i-.5)*dx, oy+(j-.5)*dy, ox+(i+.5)*dx, oy+(j+.5)*dy)
+        else:
+            x, y = ox+i*dx, oy+j*dy
+            cell = box(x-dx/2, y-dy/2, x+dx/2, y+dy/2)
         nominal_area = dx*dy
         area = _finite_scalar(record['area_plane_m2'], '原生格有效投影面积')
         coverage = record.get('coverage', {})
@@ -543,8 +560,7 @@ def audit_native_partition_geometry(system, meshes, *, result=None, mapping_tole
                 projection_cache[key[0]] = _boundary_projection_for_audit(
                     arrays, patch.get('physical_boundary_edges'), bodies, world_nodes, origin, basis)
             projections, member_boundaries, undeclared_boundaries = projection_cache[key[0]]
-            independently_covered = _independent_member_coverage(cell, projections['pinion']).intersection(
-                _independent_member_coverage(cell, projections['wheel']))
+            independently_covered = _independent_common_coverage(cell, projections)
             uncovered = cell.difference(independently_covered)
             line_roundoff = 128*np.finfo(float).eps*max(dx, dy, *map(abs, cell.bounds))
             x0, y0, x1, y1 = cell.bounds

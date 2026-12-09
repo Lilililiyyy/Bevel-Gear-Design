@@ -70,6 +70,26 @@ python examples/run_native_fe_case.py examples/spiral_17_47_relieved_native_fe_c
 
 总受载传动误差由受载从动轮角与齿数比乘主动轮角之和定义。两点结果代表指定压力网格和相位，压力峰值的空间收敛及周期最大值仍待验证。[原始单位结果及独立响应复核摘要](../examples/results/relieved_contact/clipped_full_gear_validation.json)
 
+### 长向压力格敏感性
+
+在主动轮 +2.647059°（九相位案例索引 5），保持 CAD、两轮四面体网格、30 μm 齿顶修缘、材料、固定孔壁及 −64 N·m 扭矩不变。仅将长向压力格步长减半，两个离散均覆盖同一 25.5 mm × 4.15 mm 参考平面窗口。各格的 P0 压力为该格投影法向合力除以有效投影面积。
+
+| 物理量 | 593.023 μm × 50 μm | 296.512 μm × 50 μm |
+| --- | ---: | ---: |
+| 原始 P0 峰值压力 (GPa) | 2.215 | 2.306 |
+| 原粗格尺度下的峰值压力 (GPa) | 2.215 | 2.195 |
+| 承载区投影面积 (mm²) | 4.062 | 4.033 |
+| 原始 P0 压力 ≥ 1.5 GPa 的投影面积 (mm²) | 0.119 | 0.089 |
+| 平面法向合力 (N) | 2849.7842 | 2849.7825 |
+| 总受载传动误差 (μrad) | −664.985 | −664.839 |
+| 从动轴切线扭转刚度 (kN·m/rad) | 292.540 | 290.587 |
+
+粗细档的峰值位于同一齿对（物理齿偏移 −1）和同一粗格。细档对原粗格求子格合力之和，再除以有效投影面积之和，比较共同覆盖域内的同尺度压力。两档在共同覆盖域外排除的承载力均为 0 N。原始峰压升高 4.10%，同尺度峰压降低 0.89%，原始 P0 压力 ≥ 1.5 GPa 的面积减小 25%。本结果给出单相位的一向压力离散敏感性，双向空间收敛和周期最大值需另行验证。[SI 数据](../examples/results/relieved_contact/pressure_grid_x2_validation.json)
+
+两档均通过独立节点响应与压力合力复核。细档复算了 14,371 个压力格的 603,200 个积分交片，两轮自由节点的最大相对平衡残差为 2.59×10⁻¹¹。
+
+复算时，在 `examples/` 内复制 [`spiral_17_47_relieved_native_fe_cycle9_case.json`](../examples/spiral_17_47_relieved_native_fe_cycle9_case.json)，将唯一一档 `pressure_grids[0].spacing_m` 设为 `[0.00029651162790697675, 0.00005]`，档名改为 `grid297x50um`。按下节的 `--through solve` 命令传入新案例路径和新输出目录，添加 `--phase-index 5`、`--auto-physical-boundaries`，以 `--cad-archive-dir` 和 `--mesh-dir` 复用两相位验证的 CAD 及同一双轮网格。求解完成后，使用[独立响应审核](native_fe_postprocessing.md)并指定 `--phase-indices 5`。
+
 ## 计算承载接触
 
 大型算例提供可选 oneMKL PARDISO_64 求解器，当前验证运行库版本为 2025.2。程序使用调用者指定的数值库路径和缓存目录。项目只分发 Python 源码。

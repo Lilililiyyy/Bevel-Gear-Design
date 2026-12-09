@@ -259,6 +259,65 @@ class NativeGeometryTests(unittest.TestCase):
             world = nodes @ np.asarray(system['geometry']['patches'][0]['frames'][m+'_rotation_rows']).T
             self.assertAlmostEqual(float(world[:, 2].sum()), sign*8., places=13)
 
+    def test_narrow_cropped_grid_uses_shared_lines_for_independent_area(self):
+        import numpy as np
+        from types import SimpleNamespace
+        from bevel_gear.native_fe_operator import build_native_fe_contact_operator,compact_fe_boundary
+
+        # 复用实际细格原点和行列。两种等价公式在这组数值上产生不同的浮点格线。
+        grid=dict(x_count=86,y_count=83,origin_xy_m=[-.012601744186046511,-.00205],
+            spacing_x_m=.00029651162790697675,spacing_y_m=.00005)
+        row,col=46,81
+        ox,oy=grid['origin_xy_m'];dx,dy=grid['spacing_x_m'],grid['spacing_y_m']
+        xmax=ox+(col+.5)*dx;xmin=ox+(col-.5)*dx
+        ymax=oy+(row+.5)*dy;ymin=oy+(row-.5)*dy
+        self.assertGreater(ymax,oy+row*dy+dy/2)
+        meshes={}
+        for member,lower,z in (('pinion',ymax-4e-9,0.),('wheel',ymin-dy,1e-6)):
+            nodes=np.array([[xmin-dx,lower,z],[xmax+dx,lower,z],
+                [xmax+dx,ymax+dy,z],[xmin-dx,ymax+dy,z]])
+            triangles=np.array([[0,1,2],[0,2,3]])
+            meshes[member]=SimpleNamespace(nodes_m=nodes,boundary_triangles=triangles if member=='pinion' else triangles[:,::-1])
+        compact={m:compact_fe_boundary(mesh,m) for m,mesh in meshes.items()}
+        frames={m+'_rotation_rows':np.eye(3) for m in meshes}
+        frames.update({m+'_axis_world':[0.,0.,1.] for m in meshes})
+        mask=np.zeros((grid['y_count'],grid['x_count']),dtype=bool);mask[row,col]=True
+        patch=dict(tooth_offset=0,grid=grid,requested_mask=mask,partial_boundary_mask=mask,
+            physical_boundary_edges={'pinion':[[0,1]]},
+            plane=dict(origin_world_m=[0.,0.,0.],tangent_rows=[[1.,0.,0.],[0.,1.,0.]],normal_world=[0.,0.,1.]))
+        system=build_native_fe_contact_operator(compact,[patch],frames,0.,allow_partial_cells=True)
+        gap,keys,proof=audit_native_partition_geometry(system,meshes,include_recomputed_values=True)
+        self.assertTrue(proof['passed'])
+        self.assertEqual(keys.tolist(),[[0,row,col]])
+        self.assertEqual(proof['accepted_partial_cell_count'],1)
+        self.assertAlmostEqual(gap[0],1e-6,delta=1e-18)
+        expected_area=(xmax-xmin)*(ymax-meshes['pinion'].nodes_m[0,1])
+        self.assertAlmostEqual(proof['recomputed_effective_cell_areas_m2'][0],expected_area,delta=2e-12*expected_area)
+
+    def test_narrow_shared_corner_coverage_rebuilds_each_facet_pair(self):
+        from shapely import box, Polygon
+        from shapely.ops import unary_union
+        from shapely.strtree import STRtree
+        from bevel_gear.native_pressure_domain import _independent_common_coverage
+
+        # 归档中的邻接面从同一格角裁出两片，细片仅占约0.1%。
+        a=(-.011592816805200244,-.0004393404354371541)
+        b=(-.01160779314301855,-.0005368715803383698)
+        c=(-.011533058804678106,-.0005063883043664393)
+        d=(-.011511249565500741,-.0004044696229477181)
+        pinion=[Polygon([a,b,c]),Polygon([d,a,c])]
+        wheel=[Polygon([(-.011566379225492699,-.0004960758427995524),
+            (-.011556535940507954,-.0003967972122503351),(-.011506630696386145,-.00045212536859838196)])]
+        projections={m:(tree.geometries,tree) for m,tree in (('pinion',STRtree(pinion)),('wheel',STRtree(wheel)))}
+        cell=box(-.01186046511627907,-.00047500000000000016,-.011563953488372093,-.00042500000000000003)
+        lower=(-.0115642895962762,-.00047500000000000016)
+        join=(-.01156396372599566,-.0004717132969086241)
+        inner=(-.011563953488372093,-.00047172478341816424)
+        tiny=Polygon([join,(-.011563953488372093,-.0004716100410088477),inner])
+        expected=unary_union([Polygon([lower,join,inner,(-.011563953488372093,lower[1])]),tiny])
+        rebuilt=_independent_common_coverage(cell,projections)
+        self.assertLessEqual(rebuilt.symmetric_difference(expected).area,2e-12*expected.area)
+
     def test_explicit_partial_mode_accepts_unaffected_full_and_empty_patches(self):
         from copy import deepcopy
         system, meshes = self.fixture()
