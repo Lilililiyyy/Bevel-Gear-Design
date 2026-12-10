@@ -110,6 +110,19 @@ The face-width coordinate w_f increases from heel to toe; h points toward the ti
 
 The semi-analytical model uses 129 solved phases. The FE lower row applies force-preserving pressure recovery and phase interpolation from 9 solved to 129 display phases. It illustrates engineering distributions, without new FE equilibrium solves or a peak-pressure convergence claim, and is not intended for strength acceptance. The [raw pressure comparison](examples/results/relieved_contact/en/17_contact_composite_raw.png), numerical sources and [method description](docs/contact_pressure_display.md) are also supplied.
 
+### Pressure-grid refinement at representative phases
+
+The two methods use the same 17/47 gear pair and −64 N·m pinion torque, each at a selected instantaneous phase. Grid spacings are measured along the longitudinal and transverse axes of each projection plane. The table reports the sum of the effective projected areas of the loaded cells.
+
+| Method and pinion phase | Baseline → refined spacing (μm) | Peak pressure (GPa) | Projected contact area (mm²) |
+| --- | --- | ---: | ---: |
+| Semi-analytical, +2.647° | 100 × 25 → 50 × 12.5 | 1.073 → 1.072 | 4.618 → 4.563 |
+| Full-gear FE, 0° | 593.0 × 50 → 150 × 37.7 | 1.069 → 1.253 | 4.270 → 4.125 |
+
+![Instantaneous contact pressure on the baseline and refined FE grids](examples/results/contact_grid_refinement/en/fe_pressure.png)
+
+The FE runs share a volume mesh and pressure scale. The continuous plots preserve each tooth pair’s original peak and normal resultant. Refinement increases the number of loaded FE cells from 144 to 729. The resultant differs by only 0.008 N, while peak pressure increases by 17.2% and local pressure fluctuations remain visible. The semi-analytical peak decreases by about 0.08% at its selected phase. Each pair of runs assesses pressure-grid sensitivity within its own method. See the [representative-phase verification](docs/contact_grid_refinement.md#english) for raw FE cell pressures, the semi-analytical plots and the verification data.
+
 ## Reproduction and verification
 
 Supplied SI pressure and cycle-response data redraw the bilingual figures without CAD or another large FE solve:
@@ -117,6 +130,7 @@ Supplied SI pressure and cycle-response data redraw the bilingual figures withou
 ```bash
 python examples/replot_contact_composite.py --output output/contact --lang both
 python examples/replot_native_response.py --output output/response --lang both
+python examples/check_contact_grid_refinement.py
 ```
 
 Straight-gear geometry/strength, small real-FE contact verification and the test suite:
@@ -140,9 +154,9 @@ Checks cover numerical geometry/strength comparisons, contact constraints, force
 ## Current release and roadmap
 
 - **0.10.0**: Straight/spiral geometry and standard strength, actual surfaces and CAD, TCA, spiral full-gear FE and local semi-analytical contact, and reproducible bilingual example figures.
-- **Case validation.** The 17/47 spiral pair passed [full-gear loaded contact checks at two phases](docs/native_fe_case.md#1747-弧齿副的两相位验证). At +2.647°, separate refinements along the long and short axes raised the raw peaks by 4.10% and 31.30%. Aggregating each refined solution to the original cells reduced the peaks by 0.89% and 6.14%. [Pressure-grid comparison and reproduction](docs/native_fe_case.md#窄向压力格敏感性)
+- **Case validation.** Results for the 17/47 spiral pair include [full-gear loaded contact checks at two phases](docs/native_fe_case.md#1747-弧齿副的两相位验证), [directional pressure-grid comparisons](docs/native_fe_case.md#窄向压力格敏感性) and [two-axis pressure-grid refinement at representative phases](docs/contact_grid_refinement.md#english).
 - **Same-mesh unloaded contact.** The 17/47 spiral pair has an unloaded first-contact reference on its FE working flanks at 0° and +2.647°. The reference separates unloaded geometric TE from the elastic contribution to the archived loaded TE. [Method and reproduction](docs/native_fe_case.md#同网格无载相切与传动误差)
-- **Next steps.** Test joint spatial refinement at a representative phase and quantify sensitivity to mesh-phase sampling over the cycle.
+- **Next steps.** Refine the near-surface volume mesh and the pressure grid together to assess local peaks and pressure fluctuations, then quantify sensitivity to phase sampling over a complete mesh cycle.
 - **Later extensions**: Cutter-generated straight-gear roots and complete-flank contact workflows, broader installation-error and ease-off analysis, support flexibility and pressure experiments. These are planned features.
 
 ## Documentation and layout

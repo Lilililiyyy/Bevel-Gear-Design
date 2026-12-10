@@ -110,6 +110,8 @@ python examples/run_native_fe_case.py examples/spiral_17_47_relieved_native_fe_c
 
 窄向档独立复核 14,457 个压力格和 788,816 个积分交片，两轮自由节点平衡的最大相对残差约 2.39×10⁻¹¹。
 
+在同一案例的 0° 相位，长向与窄向均加密至 150 × 37.727 μm。基准与加密档的原始压力、守恒连续图、独立响应复核结果及逐齿数据见[代表相位压力格验证](contact_grid_refinement.md)。
+
 ## 计算承载接触
 
 大型算例提供可选 oneMKL PARDISO_64 求解器，当前验证运行库版本为 2025.2。程序使用调用者指定的数值库路径和缓存目录。项目只分发 Python 源码。

@@ -1,0 +1,263 @@
+{
+  "schema": "bevel_contact_grid_refinement_v1",
+  "case": {
+    "kind": "spiral_bevel",
+    "pinion_teeth": 17,
+    "wheel_teeth": 47,
+    "outer_module_m": 0.004,
+    "face_width_m": 0.029988,
+    "normal_tip_relief_m": 2.9999999999999997e-05,
+    "young_modulus_pa": 210000000000.0,
+    "poisson_ratio": 0.3
+  },
+  "units": {
+    "pressure": "Pa",
+    "force": "N",
+    "area": "m^2",
+    "coordinate": "m",
+    "angle": "rad",
+    "torque": "N m"
+  },
+  "pressure_basis": "P0_reference_plane_cell_average",
+  "array_layout": "yx",
+  "scope": "representative_instantaneous_states",
+  "whole_cycle_refined": false,
+  "methods": {
+    "fe": {
+      "method": "whole_gear_fe",
+      "case_tooth_offsets": [
+        -1,
+        0
+      ],
+      "runs": {
+        "baseline": {
+          "per_tooth": {
+            "-1": {
+              "peak_pressure_pa": 1037490124.6663702,
+              "total_force_plane_n": 1095.7949846668314,
+              "contact_area_plane_m2": 1.7197674418604656e-06,
+              "active_cell_count": 58,
+              "positive_contact_components_4_connected": 1,
+              "pressure_weighted_principal_axes_envelope_m": [
+                0.005343341154634734,
+                0.0004998196462961275
+              ],
+              "core_adjacent_narrow_jump_p95_over_raw_peak": 0.2556165291380349
+            },
+            "0": {
+              "peak_pressure_pa": 1069060797.984191,
+              "total_force_plane_n": 1752.6296478778106,
+              "contact_area_plane_m2": 2.5499999999999993e-06,
+              "active_cell_count": 86,
+              "positive_contact_components_4_connected": 1,
+              "pressure_weighted_principal_axes_envelope_m": [
+                0.008898464002304035,
+                0.00041098892644483777
+              ],
+              "core_adjacent_narrow_jump_p95_over_raw_peak": 0.3214247679061878
+            }
+          },
+          "grid_spacing_m": [
+            0.0005930232558139535,
+            5e-05
+          ],
+          "grid_shape_yx": [
+            83,
+            43
+          ],
+          "window_bounds_xyxy_m": [
+            -0.012750000000000001,
+            -0.002075,
+            0.01275,
+            0.002075
+          ],
+          "peak_pressure_pa": 1069060797.984191,
+          "total_force_plane_n": 2848.424632544642,
+          "contact_area_plane_m2": 4.269767441860465e-06,
+          "active_cell_count": 144,
+          "independent_response_audit_passed": true,
+          "pinion_torque_relative_residual": 0.00038089739453706084
+        },
+        "refined": {
+          "per_tooth": {
+            "-1": {
+              "peak_pressure_pa": 1137587260.533421,
+              "total_force_plane_n": 1095.8228014290996,
+              "contact_area_plane_m2": 1.6524545454545452e-06,
+              "active_cell_count": 292,
+              "positive_contact_components_4_connected": 1,
+              "pressure_weighted_principal_axes_envelope_m": [
+                0.005254198666785801,
+                0.00047406977562204915
+              ],
+              "core_adjacent_narrow_jump_p95_over_raw_peak": 0.3338906098013531
+            },
+            "0": {
+              "peak_pressure_pa": 1252722567.6800911,
+              "total_force_plane_n": 1752.5937535346573,
+              "contact_area_plane_m2": 2.473022727272727e-06,
+              "active_cell_count": 437,
+              "positive_contact_components_4_connected": 1,
+              "pressure_weighted_principal_axes_envelope_m": [
+                0.0088512782171486,
+                0.0004066400487045258
+              ],
+              "core_adjacent_narrow_jump_p95_over_raw_peak": 0.3449327974200388
+            }
+          },
+          "grid_spacing_m": [
+            0.00015,
+            3.7727272727272725e-05
+          ],
+          "grid_shape_yx": [
+            110,
+            170
+          ],
+          "window_bounds_xyxy_m": [
+            -0.01275,
+            -0.0020749999999999996,
+            0.012749999999999997,
+            0.0020750000000000005
+          ],
+          "peak_pressure_pa": 1252722567.6800911,
+          "total_force_plane_n": 2848.416554963757,
+          "contact_area_plane_m2": 4.125477272727272e-06,
+          "active_cell_count": 729,
+          "independent_response_audit_passed": true,
+          "pinion_torque_relative_residual": 0.0003758824895440105
+        }
+      },
+      "driving_angle_rad": 0.0,
+      "pinion_torque_nm": -64.0,
+      "refined_minus_baseline": {
+        "peak_pressure_pa": 183661769.6959002,
+        "total_force_plane_n": -0.008077580885128555,
+        "contact_area_plane_m2": -1.4429016913319324e-07,
+        "active_cell_count": 585
+      },
+      "refined_over_baseline_relative_change": {
+        "peak_pressure_pa": 0.17179731035148868,
+        "total_force_plane_n": -2.8358064288723843e-06,
+        "contact_area_plane_m2": -0.03379344919786116
+      },
+      "same_volume_mesh": true,
+      "pressure_grid_convergence_certified": false,
+      "reference_follower_angle_initial_guess_change_rad": 1.2132603562729262e-06,
+      "relative_l2_pressure_on_common_full_cells_by_tooth": {
+        "-1": 0.301680597684969,
+        "0": 0.2747529401905672
+      }
+    },
+    "halfspace": {
+      "method": "semi_analytical_halfspace",
+      "case_tooth_offsets": [
+        -1,
+        0
+      ],
+      "runs": {
+        "baseline": {
+          "per_tooth": {
+            "-1": {
+              "peak_pressure_pa": 1017697482.025703,
+              "total_force_plane_n": 1667.5488247743185,
+              "contact_area_plane_m2": 2.7549999999999995e-06,
+              "active_cell_count": 1102,
+              "positive_contact_components_4_connected": 1,
+              "pressure_weighted_principal_axes_envelope_m": [
+                0.006999327118322487,
+                0.0005865977533480177
+              ]
+            },
+            "0": {
+              "peak_pressure_pa": 1073132460.7722799,
+              "total_force_plane_n": 1164.7222594113316,
+              "contact_area_plane_m2": 1.8624999999999997e-06,
+              "active_cell_count": 745,
+              "positive_contact_components_4_connected": 1,
+              "pressure_weighted_principal_axes_envelope_m": [
+                0.006417899974770274,
+                0.00041652771418546563
+              ]
+            }
+          },
+          "grid_spacing_m": [
+            9.999999999999999e-05,
+            2.4999999999999998e-05
+          ],
+          "grid_shape_yx": [
+            202,
+            202
+          ],
+          "window_bounds_xyxy_m": [
+            -0.0101,
+            -0.002525,
+            0.010099999999999998,
+            0.0025249999999999995
+          ],
+          "peak_pressure_pa": 1073132460.7722799,
+          "total_force_plane_n": 2832.27108418565,
+          "contact_area_plane_m2": 4.617499999999999e-06,
+          "active_cell_count": 1847
+        },
+        "refined": {
+          "per_tooth": {
+            "-1": {
+              "peak_pressure_pa": 1017244517.9266052,
+              "total_force_plane_n": 1667.5476657517465,
+              "contact_area_plane_m2": 2.739999999999999e-06,
+              "active_cell_count": 4384,
+              "positive_contact_components_4_connected": 1,
+              "pressure_weighted_principal_axes_envelope_m": [
+                0.0069957221852490325,
+                0.0005604820857452208
+              ]
+            },
+            "0": {
+              "peak_pressure_pa": 1072256140.6294835,
+              "total_force_plane_n": 1164.723571252171,
+              "contact_area_plane_m2": 1.8231249999999996e-06,
+              "active_cell_count": 2917,
+              "positive_contact_components_4_connected": 1,
+              "pressure_weighted_principal_axes_envelope_m": [
+                0.006415580260846064,
+                0.00039304894798527617
+              ]
+            }
+          },
+          "grid_spacing_m": [
+            5e-05,
+            1.25e-05
+          ],
+          "grid_shape_yx": [
+            404,
+            404
+          ],
+          "window_bounds_xyxy_m": [
+            -0.010100000000000001,
+            -0.0025250000000000003,
+            0.010100000000000001,
+            0.0025250000000000003
+          ],
+          "peak_pressure_pa": 1072256140.6294835,
+          "total_force_plane_n": 2832.2712370039176,
+          "contact_area_plane_m2": 4.563124999999999e-06,
+          "active_cell_count": 7301
+        }
+      },
+      "driving_angle_rad": 0.04619989196455579,
+      "pinion_torque_nm": -64.0,
+      "refined_minus_baseline": {
+        "peak_pressure_pa": -876320.1427963972,
+        "total_force_plane_n": 0.00015281826745194849,
+        "contact_area_plane_m2": -5.4375000000000644e-08,
+        "active_cell_count": 5454
+      },
+      "refined_over_baseline_relative_change": {
+        "peak_pressure_pa": -0.0008166001633812786,
+        "total_force_plane_n": 5.395608785657169e-08,
+        "contact_area_plane_m2": -0.01177585273416365
+      },
+      "pressure_grid_convergence_certified": false
+    }
+  }
+}

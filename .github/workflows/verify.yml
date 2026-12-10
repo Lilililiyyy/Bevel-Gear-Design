@@ -28,4 +28,5 @@ jobs:
           python -B -m bevel_gear examples/b2_design.json --output output/ci_b2
           python -B -m bevel_gear examples/agma_design.json --output output/ci_agma
           python -B examples/validate_native_contact.py --output output/ci_native_contact.json
+          python -B examples/check_contact_grid_refinement.py
           python -B -m unittest discover -s tests -v

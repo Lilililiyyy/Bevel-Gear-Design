@@ -1,0 +1,33 @@
+{
+  "schema": "bevel_surface_contact_case_v1",
+  "name": "17/47 ?????????????????",
+  "base_case": "spiral_17_47_relieved_contact_design.json",
+  "analysis": {
+    "driver_angles_rad": [
+      0.04619989196455579
+    ],
+    "tooth_offsets": [
+      -1,
+      0,
+      1
+    ],
+    "grid_shape": [
+      404,
+      404
+    ],
+    "spacing_m": [
+      5e-05,
+      1.25e-05
+    ],
+    "cover_complete_working_flank": false,
+    "follower_correction_rad": 1e-10,
+    "check_cell_corners": true,
+    "ray_backend": "batch"
+  },
+  "solver": {
+    "gap_tolerance_m": 1e-10,
+    "maximum_linearization_error_m": 1e-10,
+    "allow_initial_penetration": false
+  },
+  "description": "????? +2.647059??? 20.2 ? 5.05 mm ???????????????????"
+}
