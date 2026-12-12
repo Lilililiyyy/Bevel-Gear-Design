@@ -93,11 +93,11 @@ python examples/run_native_fe_case.py examples/spiral_17_47_relieved_native_fe_c
 | 齿面、齿根与整轮装配 | ✅ | ✅ | ✅ | — |
 | 接触与齿根强度 | ✅ | ✅ | — | — |
 | MASTA 几何与强度对标 | — | ✅ 129 项 | — | — |
-| 无载首触与 TCA | 🟡 零位装配 | ✅ 25 相位 | 🟡 2 相位 | — |
-| 整轮有限元承载接触 | — | ✅ 面片法 | ✅ 2 相位复核 | ✅ 0° |
+| 无载首触与 TCA | ✅ 9 相位 | ✅ 25 相位 | 🟡 2 相位 | — |
+| 整轮有限元承载接触 | ✅ 9 相位 | ✅ 面片法 | ✅ 2 相位复核 | ✅ 0° |
 | 局部半解析承载接触 | — | — | ✅ 129 相位 | ✅ +2.647° |
-| 各齿对载荷 | — | ✅ | ✅ | ✅ |
-| 周期 TE 与切线刚度 | — | ✅ 25 相位 | 🟡 9 相位 | — |
+| 各齿对载荷 | ✅ | ✅ | ✅ | ✅ |
+| 周期 TE 与切线刚度 | 🟡 9 相位 | ✅ 25 相位 | 🟡 9 相位 | — |
 | 同网格几何与弹性 TE 分解 | — | — | 🟡 2 相位 | — |
 | 瞬时压力分布 | — | — | ✅ | ✅ |
 | 周期最大压力分布 | — | — | 🟡 离散采样 | — |
@@ -107,9 +107,11 @@ python examples/run_native_fe_case.py examples/spiral_17_47_relieved_native_fe_c
 
 <a name="c01"></a>
 
-### C01 16/32 直齿锥齿轮的载荷与强度
+### C01 16/32 直齿锥齿轮的装配、载荷与强度
 
 [直齿副](examples/straight_16_32_case.json)的轴交角为 90°，外端端面模数为 4 mm，齿宽为 20 mm。小轮以 1,500 r/min 传递 40 N·m 扭矩，切向力为 **1,453.07 N**。三项强度校核均达到本例要求，接触安全系数为要求下限的 **1.82 倍**，相对裕量最小。
+
+首页左图按[内外端背锥](docs/model.md#直齿轮坯与齿宽)限定齿宽。回读 STEP 后，小轮和大轮的外端齿顶直径分别为 **72.837 mm** 和 **130.987 mm**，两轮内外端的齿顶、齿根尺寸均与设计值一致。从 −11.25° 到 +11.25°，每隔 2.8125° 检查一次无载装配，9 个位置均未检出实体重叠。该检查只覆盖所列离散位置。
 
 ![左图为小轮切向、径向和轴向力，右图按各自下限比较三项安全系数，虚线表示恰好达标](examples/results/readme/c01_straight.png)
 
@@ -124,6 +126,8 @@ python examples/run_native_fe_case.py examples/spiral_17_47_relieved_native_fe_c
 ```bash
 python examples/run_spiral_workflow.py examples/straight_16_32_case.json --through strength --output output/straight
 ```
+
+复核整轮承载接触时，安装 `.[ltca]` 并将上面的 `--through strength` 换成 `--through ltca`。40 N·m 下 9 个相位均求解收敛。可在 `ltca.results` 中查看齿对分载、TE 和刚度。当前网格尚未验证局部峰压及周期响应的收敛性。
 
 <a name="c02"></a>
 <a name="1747-弧齿锥齿轮案例"></a>
@@ -178,7 +182,7 @@ python examples/run_spiral_workflow.py examples/straight_16_32_case.json --throu
 
 ![共用色标的接触压力图。上排为局部半解析、下排为整轮有限元，左列为瞬时压力、右列为周期最大压力](examples/results/readme/c03_pressure.png)
 
-四图共用 **0–1,300 MPa** 色标，右上角标注显示网格的峰值。齿宽从外端向内端增加，齿高位置沿节锥法向朝齿顶增加。浅灰蓝为零压，斜线为未知区域，白色为齿面以外。
+四图共用 **0–1,300 MPa** 的 `jet` 色标，右上角标注显示网格的峰值。深蓝表示零压，斜线表示未知区域，白色表示齿面以外。齿宽从外端向内端增加，齿高位置沿节锥法向朝齿顶增加。
 
 - **上排**为局部半解析法的 129 个求解相位。该模型不含轮体和跨齿柔度，局部闭合量不能换作整轮总 TE。
 - **下排**对整轮 FE 的 9 个求解相位做法向合力守恒恢复，再插值到 129 个显示相位。右下图显示峰值为 **1,118 MPa**，九相位原始采样峰值为 **2,215 MPa**。核查局部峰压请使用[原始压力图](examples/results/relieved_contact/zh/17_contact_composite_raw.png)和[采样数据](examples/results/relieved_contact/comparison_case.json)。[显示方法与限制](docs/contact_pressure_display.md)
@@ -196,7 +200,7 @@ python examples/run_spiral_workflow.py examples/straight_16_32_case.json --throu
 
 ![齿对 0 的原始格均压。上排为半解析法，下排为整轮 FE，左右列分别为基准格和加密格](examples/results/readme/c04_refinement.png)
 
-图中放大窄向，展示齿对 0 的原始格均压，未做平滑。表中投影承载面积汇总全部承载齿对。两种方法的相位和局部坐标窗口不同，比较加密效果时请沿同一行从左向右读。
+图中沿用 C03 的 `jet` 色标，放大窄向，展示齿对 0 的原始格均压，未做平滑。表中投影承载面积汇总全部承载齿对。两种方法的相位和局部坐标窗口不同，比较加密效果时请沿同一行从左向右读。
 
 另在 +2.647° 将 FE 窄向格距从 50 μm 减到 25 μm，原始峰压上升 **31.30%**。将合力和面积汇总到原粗格后，峰压反而下降 **6.14%**。[窄向加密记录](docs/native_fe_case.md#窄向压力格敏感性) · [两齿对 FE 格均压图](examples/results/contact_grid_refinement/zh/fe_pressure_p0.png) · [两齿对半解析压力图](examples/results/contact_grid_refinement/zh/halfspace_pressure.png)
 
@@ -225,7 +229,7 @@ python examples/plot_readme_cases.py --straight output/straight/workflow.json --
 
 ```bash
 python -m pip install -e ".[plots,cad,render3d]"
-python examples/run_spiral_workflow.py examples/straight_16_32_case.json --through cad --output output/straight_cad
+python examples/run_spiral_workflow.py examples/straight_16_32_case.json --through tca --output output/straight_cad
 python examples/build_contact_geometry.py examples/spiral_17_47_relieved_contact_design.json --output output/spiral_cad
 python examples/plot_readme_cases.py --straight output/straight_cad/workflow.json --spiral-cad output/spiral_cad --output output/readme
 ```

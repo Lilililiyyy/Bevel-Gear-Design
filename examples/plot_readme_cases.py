@@ -10,7 +10,6 @@ import matplotlib
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 from matplotlib import font_manager
-from matplotlib.colors import LinearSegmentedColormap
 from matplotlib.ticker import FuncFormatter
 import numpy as np
 
@@ -18,6 +17,7 @@ import numpy as np
 ROOT = next(p for p in Path(__file__).resolve().parents if (p / "pyproject.toml").is_file())
 sys.path.insert(0, str(ROOT))
 from bevel_gear.contact_composite import load_triangle_pressure_map, _draw_geometry
+from bevel_gear.publication_style import contact_pressure_colormap
 
 
 RESULTS = ROOT / "examples" / "results"
@@ -25,9 +25,7 @@ NOMINAL = RESULTS / "spiral_17_47"
 RELIEVED = RESULTS / "relieved_contact"
 INK, MUTED, GRID = "#132F45", "#496378", "#DCE5EC"
 BLUE, OCHRE, TEAL = "#186993", "#B3541A", "#057C74"
-PRESSURE = LinearSegmentedColormap.from_list(
-    "pressure", ["#EAF0F5", "#FFDEA0", "#FA9657", "#DC493A", "#A11E42", "#530E35"]
-)
+PRESSURE = contact_pressure_colormap()
 
 
 def style():

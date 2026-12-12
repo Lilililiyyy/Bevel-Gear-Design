@@ -23,7 +23,18 @@ def assembly(directory, spiral):
         raise ValueError("首页装配图只适用于本例零偏置姿态")
     for member in ("pinion", "wheel"):
         mesh = read(directory / result["cad"][member + "_mesh"])
-        xyz = np.array(mesh["vertices_m"]) @ np.array(frames[member + "_rotation_rows"]).T
+        xyz = np.array(mesh["vertices_m"])
+        if not spiral:
+            # 防止用旧平端网格重新绘制 C01。旋转前在零件坐标系复核齿顶和齿根。
+            gear = result["geometry"][member]
+            radius = np.hypot(xyz[:, 0], xyz[:, 1])
+            tolerance = result["cad"][member]["diagnostics"]["tolerance_m"]
+            for end in ("inner_tip", "inner_root", "outer_tip", "outer_root"):
+                r = gear[end + "_diameter_m"] / 2
+                z = gear[end + "_axial_coordinate_m"]
+                if np.min(np.hypot(radius - r, xyz[:, 2] - z)) > tolerance:
+                    raise ValueError(f"{member} 的 {end} 与设计尺寸不符，请按 C01 重新生成直齿模型")
+        xyz = xyz @ np.array(frames[member + "_rotation_rows"]).T
         if spiral:
             xyz = xyz[:, [2, 0, 1]] * [-1, 1, -1]
         # 大轮盘面朝上，小轮位于前方。坐标从 m 换成 mm。

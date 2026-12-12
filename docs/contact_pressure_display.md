@@ -4,7 +4,7 @@
 
 四联图上排为局部半解析，下排为整轮 FE，左列为瞬时压力，右列为周期最大压力。横轴 `w_f` 从外端向内端增加，纵轴 `h` 沿节锥法向朝齿顶增加，单位均为 mm。坐标投影不保面积。
 
-[中文首页 C03](../README.md#c03) 的四幅图共用 0–1,300 MPa 线性色标。图中标注的是[工程显示数组](../examples/results/relieved_contact/data/17_contact_composite_SI.npz)的最大值。原始峰值、显示峰值与求解相位数分别保存在[显示记录](../examples/results/relieved_contact/data/17_contact_composite_display.json)的 `panels` 中。[原版工程图](../examples/results/relieved_contact/zh/17_contact_composite.png)与[原始视图](../examples/results/relieved_contact/zh/17_contact_composite_raw.png)保留每幅独立的色标，读数时请看各自图例。
+[中文首页 C03](../README.md#c03) 与 [C04](../README.md#c04) 共用 0–1,300 MPa 的线性 `jet` 色标。C03 标注的是[工程显示数组](../examples/results/relieved_contact/data/17_contact_composite_SI.npz)的最大值，C04 标注的是齿对 0 的原始格均压峰值。C03 的原始峰值、显示峰值与求解相位数分别保存在[显示记录](../examples/results/relieved_contact/data/17_contact_composite_display.json)的 `panels` 中。[原版工程图](../examples/results/relieved_contact/zh/17_contact_composite.png)与[原始视图](../examples/results/relieved_contact/zh/17_contact_composite_raw.png)保留每幅独立的色标，读数时请看各自图例。
 
 ## 两种视图
 

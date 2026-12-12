@@ -8,6 +8,19 @@
 
 TCA 在实际有限工作面求对应点位置一致和法向相切，并检查裁切边界。首接触和无载从动角由真实齿面对确定，不强制等于名义齿数比；几何接触成功不说明弹性接触区已得到解析。
 
+### 直齿轮坯与齿宽
+
+默认在内、外节锥距处用背锥截取直齿工作面。令 `δ` 为节锥角，`s` 为沿节锥母线量取的距离，`h` 为沿节锥法向的有符号高度。对每一端，齿顶取当地齿顶高，齿根取负齿根高。截面半径与轴向坐标为
+
+```text
+r = s sin δ + h cos δ
+z = s cos δ − h sin δ
+```
+
+因而同一端的齿顶、节线和齿根具有不同的轴向坐标。默认轮坯沿背锥向下延伸至 `h = −2 hf`，再沿径向连接轴孔，`hf` 为当地齿根高。倍数由 `support_depth_factor` 指定，必须大于 1 且支承层须留在轴孔以外。基锥附近按球面展开弧长插值，齿根采用径向工程连接，未模拟刀具切出的圆角。
+
+直齿工作流以两轮共用锥顶为原点，按各自的 `s = R cos(θ − δ)` 截取接触线的公共区间。`R` 为球半径，`θ` 为工作面母线的极角。单独调用 `pair.tca` 时，传入 `cad_models=pair.build_models(...)` 可使用同样的背锥边界。省略实体时沿用球面端界。旧平端模型可通过 `StraightCadSettings` 的 `end_boundary="axial_planes"` 复算。默认 `auto` 下，显式给出 `inner_axial_m` 或 `outer_axial_m` 也会启用平端。
+
 ## 整轮 FE 接触
 
 `prepare_generated_ltca` 建立双轮闭实体、体网格和线弹性系统；同轮各齿共享同一刚度矩阵。`generated_refinement_tracks` 在真实工作面定义局部体网格控制。`solve_native_fe_contact` 采用两侧实际 FE 边界交片；`solve_generated_distributed_fe_ltca` 保留 CAD 曲面 Gauss 积分路线。两者均使用 P0 非负压力面元，节点—面入口另作兼容。
