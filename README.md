@@ -2,167 +2,250 @@
 
 [中文](README.md) · [English](README.en.md)
 
-[![Python](https://img.shields.io/badge/Python-3.10%2B-3776ab?logo=python&logoColor=white)](https://www.python.org/) [![License: AGPL-3.0-only](https://img.shields.io/badge/License-AGPL--3.0--only-blue.svg)](LICENSE) [![Library Version](https://img.shields.io/badge/version-0.10.0-blue)](https://github.com/Lilililiyyy/Bevel-Gear-Design)
+[![Python](https://img.shields.io/badge/Python-3.10%2B-3776ab?logo=python&logoColor=white)](https://www.python.org/) [![许可证](https://img.shields.io/badge/License-AGPL--3.0--only-blue.svg)](LICENSE) [![版本](https://img.shields.io/badge/version-0.10.0-blue)](#更新与计划)
 
-零偏置直齿与弧齿锥齿轮的独立 Python 设计分析项目，提供几何、啮合力、实际齿面与整轮建模、标准强度、无载齿面接触分析（TCA）及承载齿面接触分析（LTCA）。
+用于零偏置相交轴直齿与弧齿锥齿轮的 Python 设计计算工具。给定齿轮副参数和载荷，可校核几何与强度、生成三维模型，并分析一个齿距内的接触压力、传动误差和从动轴扭转刚度。
 
 ## 目录
 
-- [安装与调用](#安装与调用)
-- [计算能力](#计算能力)
-- [17/47 弧齿锥齿轮案例](#1747-弧齿锥齿轮案例)
-- [复现与验证](#复现与验证)
-- [适用范围](#适用范围)
-- [当前版本与后续计划](#当前版本与后续计划)
-- [文档与文件组织](#文档与文件组织)
+[设计能力](#设计能力) · [安装与使用](#安装与使用) · [相关文档](#相关文档) · [工程案例应用验证](#工程案例应用验证) · [更新与计划](#更新与计划) · [开源许可证](#开源许可证)
 
-## 安装与调用
+<a name="计算能力"></a>
 
-需要 Python 3.10 或更新版本。在项目根目录执行：
+## 设计能力
+
+| 设计任务 | 可获得的结果 |
+| --- | --- |
+| 确定尺寸与载荷 | 计算节锥、外端／中点／内端尺寸、齿厚、齿高和重合度，分解两轮的切向、径向和轴向啮合力。 |
+| 校核接触与齿根强度 | 按已实现的 ISO 10300 B1/B2、AGMA 2003 或独立的 2014 名义应力计算方法，求应力和安全系数。部分评级分支支持容量与寿命计算。 |
+| 生成齿面与整轮 | 建立直齿球面渐开线或弧齿刀盘展成齿面，生成齿根过渡、带孔整轮与装配，导出 STEP/BREP。 |
+| 检查无载接触（TCA） | 在有限工作面上求首触位置、接触轨迹和无载传动误差（TE）。 |
+| 分析承载接触（LTCA） | 局部半解析法给出压力和局部闭合量。弧齿整轮有限元（FE）计入齿体、轮体及跨齿柔度，求齿对分载、压力、总受载 TE 和从动轴切线扭转刚度。 |
+
+<a name="适用范围"></a>
+
+> [!NOTE]
+> 接触模型采用无摩擦、准静态、小变形线弹性假设。整轮 FE 案例固定两轮孔壁，未计入轴承、箱体、润滑、温升及动力学效应。直齿采用工程齿根连接，统一承载入口限 `right` 工作侧和正向参数轴扭矩。当前不覆盖准双曲面齿轮。[模型与适用范围](docs/model.md)
+
+<a name="安装与调用"></a>
+
+## 安装与使用
+
+需要 Python 3.10 或更新版本。下载仓库后，在项目根目录运行。名义几何、啮合力和标准强度只需 Python 标准库。
+
+**先复算 17/47 弧齿副。** 以下命令算到强度阶段，并逐项比对随附的 MASTA 参照值。无需安装 CAD 软件或启动外部求解器。
 
 ```bash
-python -m pip install -e ".[plots]"
-python examples/run_spiral_workflow.py examples/spiral_17_47_case.json --reference examples/spiral_17_47_reference.json --through strength --output output/spiral_17_47 --plots
+python -m pip install -e .
+python examples/run_spiral_workflow.py examples/spiral_17_47_case.json --reference examples/spiral_17_47_reference.json --through strength --output output/strength
 ```
 
-仅使用名义几何、啮合力和标准强度时，执行 `python -m pip install -e .`，无需数值或 CAD 依赖。实际齿面、三维建模及 FE 接触另需安装：
+在 `output/strength/` 查看展开后的输入 `inputs.json` 和计算结果 `workflow.json`。本例终端的三个标志均应为 `true`。
 
-```bash
-python -m pip install -e ".[ltca,plots,render3d]"
-```
+| 终端标志 | 含义 | 在 `workflow.json` 中查看 |
+| --- | --- | --- |
+| `analysis_completed` | 是否完成指定阶段 | `completed_stages` |
+| `design_meets_stress_targets` | 接触和两轮齿根安全系数是否达到给定下限 | `strength_assessment.rows` |
+| `reference_comparison` | 同一输入下的参照字段是否在容差内 | `masta_benchmark`，未提供参照时终端显示 `null` |
 
-也可直接调用计算函数：
+**换成自己的齿轮副。** 复制 [16/32 直齿](examples/straight_16_32_case.json) 或 [17/47 弧齿](examples/spiral_17_47_case.json) 输入，保留弧齿制造文件 `request_file` 的相对路径。更改工况后去掉 `--reference` 及其文件路径。只校核强度时保留 `--through strength`，否则脚本默认继续运行到 LTCA。
+
+公开接口的长度、角度、力、应力、扭矩和扭转刚度分别使用 m、rad、N、Pa、N·m 和 N·m/rad，带 `rpm` 的转速字段用 r/min。17/47 案例的名义扭矩填正幅值 64 N·m，接触分析用 `ltca_torque_sign = -1` 指定制动侧的 −64 N·m。[单位与符号](docs/api.md#单位与符号)
+
+<details>
+<summary>用 Python 读取应力和安全系数</summary>
 
 ```python
-from bevel_gear.workflow import load_bevel_case, analyze_bevel_case
+from bevel_gear.workflow import analyze_bevel_case, load_bevel_case
 
 case = load_bevel_case("examples/spiral_17_47_case.json")
 result = analyze_bevel_case(case, "output/design", through="strength")
-print(result["strength_assessment"])
+for row in result["strength_assessment"]["rows"]:
+    stress_mpa = row["calculated_stress_pa"] / 1e6
+    print(f"{row['quantity']} {stress_mpa:.3f} MPa，安全系数 {row['safety_factor']:.3f}")
 ```
 
-公开接口采用 SI 单位：长度 m、角度 rad、力 N、压力 Pa、扭矩 N·m；带 `rpm` 的字段使用 r/min。接触扭矩保留工作侧符号，从动轴切线扭转刚度使用 N·m/rad。
+`H`、`F1`、`F2` 依次表示接触、小轮齿根和大轮齿根。
 
-## 计算能力
+</details>
 
-| 模块 | 功能 |
-|---|---|
-| 几何与载荷 | 节锥、外端／中点／内端尺寸、齿厚与齿高、重合度，以及切向、径向和轴向啮合力 |
-| 齿面与 CAD | 直齿球面渐开线与工程根连接；弧齿刀盘展成工作面与刀尖根过渡；有孔整轮、装配及 STEP/BREP 导出 |
-| 标准强度 | 已实现的 ISO 10300 B1/B2、AGMA 2003 分支和独立 2014 名义应力链；应力、安全系数及支持分支的容量／寿命 |
-| 无载 TCA | 实际有限工作面的相切位置、接触轨迹与无载传递误差 |
-| 整轮 FE-LTCA | 弧齿完整工作面的三维线弹性、齿体／轮体柔度、多齿耦合、非负接触压力及扭矩平衡 |
-| 局部半解析接触 | 实际有限齿面、矩形面元解析半空间柔度、非负压力约束及局部闭合量 |
-| 结果与后处理 | 总受载 TE、切线刚度、齿对分载、瞬时／周期最大压力，SI 数值导出及中英图表 |
+<details>
+<summary>按需安装绘图、建模与接触计算依赖</summary>
 
-输入参数、模型定义与各路线的输出含义见[模型说明](docs/model.md)和[接口说明](docs/api.md)。
+仅需图表时安装 `python -m pip install -e ".[plots]"`。在弧齿对标命令末尾加 `--plots`，中英文图表和数值表分别写入 `output/strength/figures/` 下的 `zh/`、`en/` 和 `data/`。
 
-## 17/47 弧齿锥齿轮案例
-
-以一组 17/47 弧齿副展示从名义设计、实际齿面建模、标准强度到接触分析的工作流程。[案例复现指南](docs/examples.md)列出各阶段的输入与运行命令。
-
-| 参数 | 数值 |
-|---|---:|
-| 小轮／大轮齿数 z₁／z₂ | 17／47 |
-| 外端端面模数 mₑ | 4 mm |
-| 大轮外端节径 dₑ₂ | 188 mm |
-| 齿宽 b | 29.988 mm |
-| 轴交角 Σ | 90° |
-| 名义中点螺旋角 βₘ | 35° |
-| 接触分析主动轮扭矩 T₁ | −64 N·m |
-| 转速幅值 | 1500 r/min |
-| 弹性模量 E／泊松比 ν | 210 GPa／0.3 |
-| FE 支承 | 两轮孔壁固定 |
-
-### 齿面与整轮建模
-
-接触案例在两轮实际齿面上施加 30 μm 法向齿顶修缘，从归一化齿廓位置 v=0.65 开始，采用 C² 连续五次函数；v=0 为齿根，v=1 为齿顶。修缘进入工作齿面和闭实体。
-
-![实际整轮、工作齿面与齿根过渡细节](examples/results/relieved_contact/zh/02_geometry_details.png)
-
-图中颜色区分工作齿面、刀尖过渡与连接齿底，不表示压力。
-
-### 几何与标准强度对标
-
-采用相同名义输入与量定义，与保存的 MASTA 参照比较关键几何尺寸、标准应力及设计安全系数。安全系数使用案例给定的 1500/450 MPa 接触／齿根设计应力限值。
-
-![关键几何参数对比](examples/results/relieved_contact/zh/03_geometry_benchmark.png)
-
-![标准应力与安全系数对比](examples/results/relieved_contact/zh/04_strength_benchmark.png)
-
-名义设计对标与修缘接触分析分别使用其制造配置，输入与适用结果见[案例复现指南](docs/examples.md)。
-
-### TCA 与 LTCA 周期响应
-
-TCA 在实际有限工作面求对应位置与法向相切；LTCA 在给定相位和扭矩下求受载从动角、压力与齿对分担。下图给出九个实际 FE 求解相位的总受载 TE 及从动轴切线刚度，连线连接离散计算点。
-
-![总受载 TE 与从动轴切线刚度](examples/results/relieved_contact/zh/18_native_te_stiffness.png)
-
-TE 为实际从动角与理想齿数比运动的差；Kθ₂ 为当前几何及承载分支下的从动轴切线扭转刚度。接口分别使用 rad、N·m/rad，图中换算为角秒（arcsec）、kN·m/rad。这里的总 TE 不等同于纯弹性 TE。
-
-### 瞬时与周期最大接触压力
-
-四图依次为半解析瞬时压力、半解析周期最大压力、FE 瞬时压力和 FE 周期最大压力，各自使用独立线性 MPa 色标。零压为蓝，高压为红；齿面外为白，原采样未解析域为灰色网纹。
-
-![半解析与 FE 的瞬时及周期最大接触压力](examples/results/relieved_contact/zh/17_contact_composite.png)
-
-w_f 为从外端向内端增加的齿宽位置，h 为沿节锥法向朝齿顶的高度，均用 mm；p 为法向接触压力。瞬时图取主动轮相位 α=0 rad 的参考齿对。周期图表示各材料位置经历的最大压力，其彩色面积不等同于同时承载面积。
-
-半解析采用 129 个求解相位。FE 下排采用合力守恒压力恢复及相位插值，由 9 个求解相位生成 129 个显示相位，仅用于工程分布展示，不代表新增 FE 平衡解或峰压收敛验证，不能用于强度验收。[原始压力图](examples/results/relieved_contact/zh/17_contact_composite_raw.png)、数值源和[方法说明](docs/contact_pressure_display.md)同时提供。
-
-### 代表相位压力格加密
-
-在同一 17/47 齿轮副和 −64 N·m 工况下，两种方法分别选取代表性瞬时相位。压力格距沿各自投影平面的长向和窄向给出。表中面积为所有承载格的有效投影面积之和。
-
-| 方法与主动轮相位 | 基准 → 加密格距（μm） | 峰压（GPa） | 投影承载面积（mm²） |
-| --- | --- | ---: | ---: |
-| 半解析，+2.647° | 100 × 25 → 50 × 12.5 | 1.073 → 1.072 | 4.618 → 4.563 |
-| 整轮 FE，0° | 593.0 × 50 → 150 × 37.7 | 1.069 → 1.253 | 4.270 → 4.125 |
-
-![基准与加密有限元瞬时接触压力对照图](examples/results/contact_grid_refinement/zh/fe_pressure.png)
-
-两档 FE 共用体网格和压力色标，连续云图保留各齿对的原始峰压和法向合力。加密后承载格由 144 增至 729，合力仅差 0.008 N，峰压上升 17.2%，局部压力起伏仍可见。半解析同相位峰压降幅约 0.08%。两组数据分别用于各自的压力格敏感性比较。原始 FE 格均压、半解析云图和可复核数据见[代表相位验证](docs/contact_grid_refinement.md)。
-
-## 复现与验证
-
-随附 SI 压力和周期响应数据，可直接重绘上述中英图表，无需 CAD 或重新进行大型 FE 求解：
+如需建模和接触计算，先安装可选依赖，再检查九相位 FE 输入。请使用尚不存在的输出目录。
 
 ```bash
-python examples/replot_contact_composite.py --output output/contact --lang both
-python examples/replot_native_response.py --output output/response --lang both
-python examples/check_contact_grid_refinement.py
+python -m pip install -e ".[ltca,plots,render3d]"
+python examples/run_native_fe_case.py examples/spiral_17_47_relieved_native_fe_cycle9_case.json --through plan --output output/fe_plan
 ```
 
-直齿几何／强度案例、小型真实 FE 接触验证与测试入口：
+`plan` 只生成 `output/fe_plan/case_plan.json`。完整求解还需配置稀疏求解器、内存和缓存目录，详见[九相位计算流程](docs/native_cycle9.md)。
+
+</details>
+
+<a name="文档与文件组织"></a>
+
+## 相关文档
+
+| 用途 | 入口 |
+| --- | --- |
+| 接入与复算 | [输入与分阶段命令](docs/examples.md) · [接口、单位与数据布局](docs/api.md) · [已测试的依赖版本](requirements-tested.txt) |
+| 计算方法 | [几何、强度与接触公式](docs/model.md) · [整轮 FE 与边界预检](docs/native_fe_case.md) · [边界裁切面元](docs/native_partial_cells.md) |
+| 结果复核 | [九相位 FE 案例](docs/native_cycle9.md) · [节点响应与能量复核](docs/native_fe_postprocessing.md) · [压力显示与原始解](docs/contact_pressure_display.md) · [压力格加密](docs/contact_grid_refinement.md) |
+| 项目文件 | [计算内核](bevel_gear/) · [输入与运行脚本](examples/) · [案例结果](examples/results/) · [回归测试](tests/) |
+
+## 工程案例应用验证
+
+| 案例 | 设计问题 | 核对依据 |
+| --- | --- | --- |
+| [C01 · 16/32 直齿](#c01) | 给定扭矩后，啮合力和强度裕量是多少？ | 合成工况与显式设计限值 |
+| [C02 · 17/47 名义弧齿](#c02) | 几何和标准应力能否复现参照值？ | MASTA 保存值，47 项几何、82 项强度 |
+| [C03 · 17/47 修缘弧齿](#c03) | 哪些位置承载，传动误差和刚度怎样变化？ | 半解析 129 相位、整轮 FE 9 相位、同网格 TE 分解 2 相位 |
+| [C04 · 代表相位加密](#c04) | 合力稳定时，局部峰压是否也稳定？ | 固定工况比较压力格，复核原始压力、面积和合力 |
+
+<a name="c01"></a>
+
+### C01 16/32 直齿锥齿轮的载荷与强度
+
+[直齿输入](examples/straight_16_32_case.json)采用 90° 轴交角、4 mm 外端端面模数和 20 mm 齿宽。小轮以 1,500 r/min 传递 40 N·m 扭矩，计算得到小轮切向力 **1,453.07 N**、径向力 473.04 N、轴向力 236.52 N。
 
 ```bash
 python examples/run_spiral_workflow.py examples/straight_16_32_case.json --through strength --output output/straight
+```
+
+| 校核项 | 应力（MPa） | 设计应力限值（MPa） | 安全系数 | 要求下限 |
+| --- | ---: | ---: | ---: | ---: |
+| 接触 | 747.236 | 1,500 | 2.007 | 1.10 |
+| 小轮齿根 | 106.214 | 450 | 4.237 | 1.50 |
+| 大轮齿根 | 100.101 | 450 | 4.495 | 1.50 |
+
+三项均达到本例要求。按安全系数与各自下限的比值比较，接触强度的裕量最小。限值由案例指定，本次校核未计算疲劳寿命。
+
+<a name="c02"></a>
+<a name="1747-弧齿锥齿轮案例"></a>
+
+### C02 17/47 弧齿锥齿轮的几何与标准强度对标
+
+[名义弧齿副](examples/spiral_17_47_case.json)的轴交角为 90°，中点螺旋角为 35°，外端端面模数为 4 mm，大轮外端节径为 188 mm，齿宽为 29.988 mm。在小轮扭矩幅值 64 N·m、转速 1,500 r/min 下按[入门命令](#安装与使用)复算，**129 项参照字段均在各自容差内**。
+
+| 校核项 | MASTA 参照（MPa） | 项目复算（MPa） | 项目安全系数 | 要求下限 |
+| --- | ---: | ---: | ---: | ---: |
+| 接触 | 759.052842 | 759.052842 | 1.976 | 1.10 |
+| 小轮齿根 | 186.127367 | 186.127384 | 2.418 | 1.50 |
+| 大轮齿根 | 218.430428 | 218.430495 | 2.060 | 1.50 |
+
+安全系数按与 C01 相同的设计应力限值计算。大轮齿根的安全系数为下限的 **1.37 倍**，相对裕量最小。软件对标覆盖名义几何与标准强度字段，修缘齿面的局部压力需单独验证。
+
+![17/47 弧齿副的标准应力对标与设计安全系数](examples/results/relieved_contact/zh/04_strength_benchmark.png)
+
+[参照输入与容差](examples/spiral_17_47_reference.json) · [几何对比图](examples/results/relieved_contact/zh/03_geometry_benchmark.png) · [逐项几何差值](examples/results/spiral_17_47/03_geometry_benchmark.csv) · [逐项强度差值](examples/results/spiral_17_47/04_strength_benchmark.csv) · [名义齿面无载 TCA 记录](examples/results/spiral_17_47/05_unloaded_tca.csv)
+
+<a name="c03"></a>
+
+### C03 17/47 修缘弧齿副的接触与传动误差
+
+[修缘模型](examples/spiral_17_47_relieved_contact_design.json)沿用 C02 的宏观尺寸。沿齿根到齿顶将齿廓位置 `v` 归一化为 0 到 1，两轮均从 `v = 0.65` 开始按 C² 连续五次函数修缘，齿顶法向去除量为 30 μm。大轮刀盘直径也从 152.4 mm 改为 146.304 mm，机床设置随之调整，两个案例的差异不能单独归因于修缘。
+
+![修缘弧齿副的整轮、工作面与刀尖展成齿根过渡，颜色区分几何区域](examples/results/relieved_contact/zh/02_geometry_details.png)
+
+#### 一个齿距内的受载响应
+
+小轮扭矩为 −64 N·m，两轮弹性模量为 210 GPa，泊松比为 0.3，孔壁固定。[九相位 FE 数据](examples/results/relieved_contact/native_te_stiffness_SI.csv)给出的总受载 TE 采样峰峰值为 **21.535 μrad**，从动轴切线扭转刚度为 **287.49–296.52 kN·m/rad**。图中 TE 换算为角秒，连线仅连接计算点。
+
+![整轮有限元在九个离散相位的总受载传动误差和从动轴切线扭转刚度](examples/results/relieved_contact/zh/18_native_te_stiffness.png)
+
+> [!IMPORTANT]
+> 九相位原始记录的 `original_accepted` 均为 `False`。最大顶点穿入量约 0.573 μm，满足本例 1 μm 工程显示容差，超过接口默认的 0.2 μm。图表保留原验收状态，仅用于观察变化趋势。[容差与采样说明](docs/native_cycle9.md#网格压力格和工程容差)
+
+另在 0° 和 +2.647° 两个相位复核了[整轮接触平衡](examples/results/relieved_contact/clipped_full_gear_validation.json)，并在同一网格、同一安装零位下求无载首触角。总受载 TE 等于无载几何 TE 与受载弹性 TE 之和。[分解方法](docs/native_fe_case.md#同网格无载相切与传动误差) · [首触与分解数据](examples/results/relieved_contact/native_fe_tangency_validation.json)
+
+| 小轮相位 | 无载几何 TE（μrad） | 受载弹性 TE（μrad） | 总受载 TE（μrad） |
+| ---: | ---: | ---: | ---: |
+| 0° | −0.327 | −668.857 | −669.184 |
+| +2.647° | 4.127 | −669.112 | −664.985 |
+
+从 0° 到 +2.647°，总受载 TE 增加了约 4.20 μrad。无载几何项增加约 4.45 μrad，弹性项抵消了其中约 0.25 μrad。
+
+#### 瞬时压力与周期最大压力
+
+左列为小轮相位 0° 时参考齿对的瞬时压力，右列为各材料位置在一个齿距内经历的最大压力。右列的高压区可能来自不同相位，不能用其面积推算同时承载面积。
+
+![上排为局部半解析、下排为整轮有限元，左列为瞬时压力、右列为周期最大压力](examples/results/relieved_contact/zh/17_contact_composite.png)
+
+- **上排**采用[局部半解析法](examples/spiral_17_47_relieved_surface_case.json)，实际求解 129 个相位。该方法不含轮体和跨齿柔度，局部闭合量不能换作整轮总 TE。
+- **下排**采用[整轮 FE](examples/spiral_17_47_relieved_native_fe_cycle9_case.json)，从 9 个求解相位经法向合力守恒恢复和插值生成 129 个显示相位。核查峰压时请查看[原始压力图](examples/results/relieved_contact/zh/17_contact_composite_raw.png)与[采样数据](examples/results/relieved_contact/comparison_case.json)。
+- **读图时**沿齿宽从外端向内端读 `w_f`，沿节锥法向朝齿顶读 `h`，单位均为 mm。各图使用独立的 MPa 色标。蓝色为零压，灰色网纹为未知区域，白色为齿面以外。[显示方法](docs/contact_pressure_display.md)
+
+<details>
+<summary>从随附数据重绘压力与受载响应，无需重新求解整轮 FE</summary>
+
+```bash
+python -m pip install -e ".[plots]"
+python examples/replot_contact_composite.py --output output/contact --lang both
+python examples/replot_native_response.py --output output/response --lang both
+```
+
+分别在输出目录的 `zh/` 和 `en/` 查看中英文图表。若需查看未做压力恢复和相位插值的结果，在压力图命令中增加 `--view raw` 并使用另一输出目录。
+
+</details>
+
+<a name="c04"></a>
+
+### C04 代表相位的压力格加密验证
+
+**合力稳定时，局部峰压仍可能明显变化。** 在 C03 的 0° 工况下，保持两轮体网格不变，加密压力格后，实际承载的格数从 144 增至 729。法向合力只减少 0.008 N，原始格均压力的峰值却上升了 **17.18%**。
+
+| 方法与小轮相位 | 长向 × 窄向格距（μm） | 峰压（GPa） | 投影承载面积（mm²） |
+| --- | --- | ---: | ---: |
+| 局部半解析，+2.647° | 100 × 25 → 50 × 12.5 | 1.073 → 1.072 | 4.618 → 4.563 |
+| 整轮 FE，0° | 593.0 × 50 → 150 × 37.7 | 1.069 → 1.253 | 4.270 → 4.125 |
+
+![相同体网格与色标下，基准与加密压力格的整轮有限元瞬时接触压力](examples/results/contact_grid_refinement/zh/fe_pressure.png)
+
+表中两行的计算相位不同，宜在各行内比较加密前后的变化。另在 +2.647° 将 FE 窄向格距从 50 μm 减到 25 μm，原始峰压上升 **31.30%**，将合力和面积汇总到原粗格后，峰压反而下降 **6.14%**。[窄向加密记录](docs/native_fe_case.md#窄向压力格敏感性) · [原始格均压图](examples/results/contact_grid_refinement/zh/fe_pressure_p0.png) · [半解析压力图](examples/results/contact_grid_refinement/zh/halfspace_pressure.png)
+
+安装 `.[plots]` 后运行以下命令，可从 [SI 压力数组](examples/results/contact_grid_refinement/data/pressure_grid_SI.npz) 重算表中四组结果，并与[结果摘要](examples/results/contact_grid_refinement/data/summary.json)核对。
+
+```bash
+python examples/check_contact_grid_refinement.py
+```
+
+<a name="复现与验证"></a>
+
+<details>
+<summary>复核小型 FE 接触、边界裁切与回归测试</summary>
+
+验证脚本使用两个四面体网格弹性块，独立复核位移、扭矩、能量和刚度。请使用新的输出文件名。
+
+```bash
+python -m pip install -e ".[plots,cad]"
 python examples/validate_native_contact.py --output output/native_contact_check.json
+python examples/validate_native_contact.py --partial-boundary --output output/partial_boundary.json
 python -B -m unittest discover -s tests -v
 ```
 
-现有检查覆盖几何与强度数值对标、接触约束、力／能量平衡、原始响应复算及后处理守恒。数值复现与物理精度分别评价；尚无接触压力实验验证。CAD、半解析接触及整轮 FE 的完整复算入口见[案例指南](docs/examples.md)。
+[小模型](docs/native_partial_cells.md)中有两个边界裁切格实际承载。17/47 整轮的[两相位验证](docs/native_fe_case.md#1747-弧齿副的两相位验证)中接触斑位于齿面内部，边界裁切格承载数为零。
 
-## 适用范围
+</details>
 
-- 面向零偏置、相交轴的直齿与弧齿锥齿轮，不包含准双曲面齿轮。
-- 接触模型采用无摩擦、准静态、小变形线弹性假设；当前整轮 FE 案例固定两轮孔壁，不含轴承／箱体、润滑、温升、塑性或动态噪声。
-- 局部半解析不包含有限齿体、轮体及跨齿柔度，其局部闭合量不能作为整轮总 TE；两种柔度模型的结果不能直接互换。
-- 标准强度需显式给定评级设置和材料应力限，标准接触应力不等同于 LTCA 空间压力。当前完整工作面接触案例集中于弧齿，直齿齿根采用工程连接。
-- 压力恢复与相位插值属于显示估计，原始结果单独保留；未宣称弧齿案例的局部峰压或连续相位最大值已收敛。
+<a name="当前版本与后续计划"></a>
 
-## 当前版本与后续计划
+## 更新与计划
 
-- **0.10.0**：提供直齿／弧齿几何与标准强度、实际齿面和 CAD、TCA、弧齿整轮 FE 与局部半解析接触，以及可复现的双语案例图表。
-- **案例验证**。17/47 弧齿副完成[两相位整轮受载验证](docs/native_fe_case.md#1747-弧齿副的两相位验证)、[单方向压力格对比](docs/native_fe_case.md#窄向压力格敏感性)和[代表相位双向压力格加密](docs/contact_grid_refinement.md)。
-- **同网格无载相切**。17/47 弧齿副在 0° 和 +2.647° 的同一 FE 工作面上求得无载首触角。原受载结果可据此分解为无载几何 TE 和受载弹性 TE。[方法与复算](docs/native_fe_case.md#同网格无载相切与传动误差)
-- **下一阶段**。联合细化近表层体网格与压力格，核查局部峰压和压力起伏，并验证完整周期的相位采样敏感性。
-- **后续扩展**：直齿刀具展成齿根及完整工作面接触流程、更完整的安装误差与 ease-off、支承柔度和压力实验验证。以上均为计划。
+**当前版本 0.10.0** 支持直齿与弧齿设计、建模、强度及接触分析。近期补充了[边界裁切与载荷映射](docs/native_fe_case.md)、[同网格 TE 分解](docs/native_fe_case.md#同网格无载相切与传动误差)和[代表相位压力格加密](docs/contact_grid_refinement.md)。
 
-## 文档与文件组织
+局部峰压和连续相位最大值的收敛性仍待核实，尚无接触压力试验对标。建议按以下顺序推进。
 
-[模型说明](docs/model.md) · [接口说明](docs/api.md) · [案例复现](docs/examples.md) · [FE 案例](docs/native_fe_case.md) · [压力显示](docs/contact_pressure_display.md)
+| 优先级 | 下一步开发 | 验收时重点检查 |
+| --- | --- | --- |
+| 1 | 在 0° 和 +2.647° 固定投影窗口，分别加密近表层体网格和压力格，再联合加密。 | 逐档报告原始峰压、同尺度峰压、承载面积、合力和 TE 的变化，区分两类网格的影响。 |
+| 2 | 核查各相位局部网格覆盖和验收状态，再将一个齿距的 FE 求解从 9 点加密到 17 点、33 点。 | 对比相邻两档的峰压及所在相位、TE 峰峰值、刚度和齿对分载。逐相位保留未通过的原因。 |
+| 3 | 固定刀盘和机床设置，对照 0 与 30 μm 修缘，加入安装偏差和支承柔度，补充边缘承载工况。 | 复核接触斑位置、边界承载和扭矩平衡，再用同工况实测接触印迹与 TE 检验模型。 |
 
-`bevel_gear/` 保存计算与后处理模块；`examples/` 保存输入和运行脚本，`examples/results/` 保存精选结果；`docs/` 提供方法与接口文档；`tests/` 和 `.github/` 提供验证入口。
+后续还可补充直齿刀具展成齿根与完整工作面接触算例，扩展齿面偏差（ease-off）输入，并用独立压力测量校核局部峰值。
 
-本项目采用 [AGPL-3.0-only](LICENSE)。如需闭源集成，可[联系作者](https://github.com/Lilililiyyy)获取商业授权。
+## 开源许可证
+
+本项目按 [AGPL-3.0-only](LICENSE) 发布。如需闭源集成，可[联系作者](https://github.com/Lilililiyyy)获取商业授权。
